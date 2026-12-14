@@ -10,6 +10,8 @@ const LINKS = [
   { href: "/proprio/maison", label: "Infos maison" },
   { href: "/proprio/inventaire", label: "Inventaire" },
   { href: "/proprio/messages", label: "Messages" },
+  { href: "/proprio/logements", label: "Logements" },
+  { href: "/proprio/equipe", label: "Équipe" },
 ];
 
 export default function NavLinks({ unread = 0 }: { unread?: number }) {

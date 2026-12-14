@@ -9,10 +9,13 @@ import { newToken } from "@/lib/token";
 const COOKIE = "sid";
 const SESSION_DAYS = 30;
 
-export async function createSession(ownerId: number) {
+export type Role = "proprietaire" | "menage";
+export type SessionUser = { id: number; email: string; name: string; role: Role };
+
+export async function createSession(userId: number) {
   const id = newToken();
   const expiresAt = new Date(Date.now() + SESSION_DAYS * 24 * 3600 * 1000);
-  await prisma.session.create({ data: { id, ownerId, expiresAt } });
+  await prisma.session.create({ data: { id, userId, expiresAt } });
   (await cookies()).set(COOKIE, id, {
     httpOnly: true,
     secure: process.env.NODE_ENV === "production",
@@ -29,20 +32,32 @@ export async function destroySession() {
   store.delete(COOKIE);
 }
 
-/** Propriétaire connecté, ou null. */
-export const getOwner = cache(async () => {
+/** Utilisateur connecté (propriétaire ou ménage), ou null. */
+export const getUser = cache(async (): Promise<SessionUser | null> => {
   const id = (await cookies()).get(COOKIE)?.value;
   if (!id) return null;
-  const session = await prisma.session.findUnique({ where: { id }, include: { owner: true } });
-  if (!session || session.expiresAt < new Date()) return null;
-  return { id: session.owner.id, email: session.owner.email };
+  const session = await prisma.session.findUnique({ where: { id }, include: { user: true } });
+  if (!session || session.expiresAt < new Date() || !session.user.active) return null;
+  const u = session.user;
+  return { id: u.id, email: u.email, name: u.name, role: u.role === "menage" ? "menage" : "proprietaire" };
 });
 
-/** À appeler dans chaque page ET chaque server action propriétaire. */
-export async function requireOwner() {
-  const owner = await getOwner();
-  if (!owner) redirect("/connexion");
-  return owner;
+/** Page d'accueil selon le rôle. */
+export const homeFor = (u: SessionUser) => (u.role === "menage" ? "/menage" : "/proprio");
+
+/** Propriétaire uniquement. À appeler dans chaque page ET chaque server action propriétaire. */
+export async function requireOwner(): Promise<SessionUser> {
+  const user = await getUser();
+  if (!user) redirect("/connexion");
+  if (user.role !== "proprietaire") redirect(homeFor(user));
+  return user;
+}
+
+/** Ménage ou propriétaire. Pour l'espace /menage (états des lieux de sortie). */
+export async function requireCleaner(): Promise<SessionUser> {
+  const user = await getUser();
+  if (!user) redirect("/connexion");
+  return user;
 }
 
 // --- Limitation simple des tentatives de connexion (mémoire du processus) ---
@@ -74,7 +89,11 @@ export function clearFailures(key: string) {
 const DUMMY_HASH = bcrypt.hashSync("dummy-password-for-timing", 10);
 
 export async function verifyCredentials(email: string, password: string) {
-  const owner = await prisma.owner.findUnique({ where: { email: email.trim().toLowerCase() } });
-  const ok = await bcrypt.compare(password, owner?.passwordHash ?? DUMMY_HASH);
-  return ok && owner ? owner : null;
+  const user = await prisma.user.findUnique({ where: { email: email.trim().toLowerCase() } });
+  const ok = await bcrypt.compare(password, user?.passwordHash ?? DUMMY_HASH);
+  return ok && user && user.active ? user : null;
+}
+
+export function hashPassword(password: string) {
+  return bcrypt.hash(password, 12);
 }

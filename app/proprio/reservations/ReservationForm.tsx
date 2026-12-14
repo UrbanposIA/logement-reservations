@@ -9,9 +9,11 @@ type ClientOption = { id: number; label: string };
 
 export default function ReservationForm({
   clients,
+  properties,
   initial,
 }: {
   clients: ClientOption[];
+  properties: ClientOption[];
   initial: Record<string, string>;
 }) {
   const [state, action, pending] = useActionState<FormState, FormData>(saveReservation, {});
@@ -62,6 +64,16 @@ export default function ReservationForm({
       <section className="card space-y-4">
         <h2 className="font-semibold">Séjour</h2>
         <div className="grid gap-4 sm:grid-cols-2">
+          {properties.length > 1 ? (
+            <div className="sm:col-span-2">
+              <label className="label" htmlFor="propertyId">Logement *</label>
+              <select id="propertyId" name="propertyId" defaultValue={v.propertyId ?? String(properties[0].id)} className="input" required>
+                {properties.map((p) => <option key={p.id} value={p.id}>{p.label}</option>)}
+              </select>
+            </div>
+          ) : (
+            <input type="hidden" name="propertyId" value={properties[0]?.id ?? ""} />
+          )}
           <div>
             <label className="label" htmlFor="checkIn">Arrivée *</label>
             <input id="checkIn" name="checkIn" type="date" required value={checkIn} onChange={(e) => setCheckIn(e.target.value)} className="input" />

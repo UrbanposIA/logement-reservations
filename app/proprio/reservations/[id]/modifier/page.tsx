@@ -4,6 +4,7 @@ import { requireOwner } from "@/lib/auth";
 import { clientOptions } from "@/lib/clients";
 import { toDayString } from "@/lib/dates";
 import ReservationForm from "../../ReservationForm";
+import { listProperties } from "@/lib/properties";
 
 export const metadata = { title: "Modifier la réservation" };
 
@@ -12,10 +13,11 @@ export default async function EditReservationPage({ params }: { params: Promise<
   const id = Number((await params).id);
   const r = Number.isInteger(id) ? await prisma.reservation.findUnique({ where: { id } }) : null;
   if (!r) notFound();
-  const clients = await clientOptions();
+  const [clients, properties] = await Promise.all([clientOptions(), listProperties()]);
   const initial = {
     id: String(r.id),
     clientMode: "existant",
+    propertyId: String(r.propertyId),
     clientId: String(r.clientId),
     checkIn: toDayString(r.checkIn),
     checkOut: toDayString(r.checkOut),
@@ -28,7 +30,7 @@ export default async function EditReservationPage({ params }: { params: Promise<
   return (
     <div className="mx-auto max-w-3xl">
       <h1 className="mb-5 text-2xl font-semibold">Modifier la réservation</h1>
-      <ReservationForm clients={clients} initial={initial} />
+      <ReservationForm clients={clients} properties={properties.map((p) => ({ id: p.id, label: p.name }))} initial={initial} />
     </div>
   );
 }

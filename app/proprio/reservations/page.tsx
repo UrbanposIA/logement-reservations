@@ -12,10 +12,11 @@ export default async function ReservationsPage({ searchParams }: { searchParams:
   const today = todayUTC();
   const list = await prisma.reservation.findMany({
     where: past ? { checkOut: { lt: today } } : { checkOut: { gte: today } },
-    include: { client: true },
+    include: { client: true, property: true },
     orderBy: { checkIn: past ? "desc" : "asc" },
     take: 200,
   });
+  const multi = (await prisma.property.count()) > 1;
 
   return (
     <div className="space-y-5">
@@ -38,7 +39,7 @@ export default async function ReservationsPage({ searchParams }: { searchParams:
             <tbody>
               {list.map((r) => (
                 <tr key={r.id} className="border-b border-stone-100 last:border-0 hover:bg-stone-50">
-                  <td className="px-4 py-2.5"><Link href={`/proprio/reservations/${r.id}`} className="font-medium text-teal-800 hover:underline">{clientName(r.client)}</Link></td>
+                  <td className="px-4 py-2.5"><Link href={`/proprio/reservations/${r.id}`} className="font-medium text-teal-800 hover:underline">{clientName(r.client)}</Link>{multi && <div className="text-xs text-stone-500">{r.property.name}</div>}</td>
                   <td className="whitespace-nowrap px-4 py-2.5">{formatDayShort(r.checkIn)} → {formatDayShort(r.checkOut)} <span className="text-stone-400">({nights(r.checkIn, r.checkOut)} n.)</span></td>
                   <td className="px-4 py-2.5 text-stone-600">{guests(r)}</td>
                   <td className="px-4 py-2.5"><span className={`rounded-full px-2 py-0.5 text-xs ring-1 ${STATUS_BADGE[r.status]}`}>{STATUS_LABEL[r.status]}</span></td>

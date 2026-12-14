@@ -46,16 +46,19 @@ const inventory = {
 };
 
 async function main() {
-  if ((await prisma.houseInfoSection.count()) === 0) {
+  // Contenu de départ pour le premier logement (créé s'il n'existe pas).
+  const property = (await prisma.property.findFirst({ orderBy: { id: "asc" } })) ?? (await prisma.property.create({ data: { name: "Ma maison" } }));
+  const propertyId = property.id;
+  if ((await prisma.houseInfoSection.count({ where: { propertyId } })) === 0) {
     await prisma.houseInfoSection.createMany({
-      data: sections.map(([icon, title, body], i) => ({ icon, title, body, order: (i + 1) * 10 })),
+      data: sections.map(([icon, title, body], i) => ({ propertyId, icon, title, body, order: (i + 1) * 10 })),
     });
     console.log(`${sections.length} sections ajoutées.`);
   } else console.log("Infos maison déjà présentes, rien ajouté.");
 
-  if ((await prisma.inventoryItem.count()) === 0) {
+  if ((await prisma.inventoryItem.count({ where: { propertyId } })) === 0) {
     const data = Object.entries(inventory).flatMap(([category, items]) =>
-      items.map(([name, expectedQty], i) => ({ category, name, expectedQty, order: (i + 1) * 10 })),
+      items.map(([name, expectedQty], i) => ({ propertyId, category, name, expectedQty, order: (i + 1) * 10 })),
     );
     await prisma.inventoryItem.createMany({ data });
     console.log(`${data.length} éléments d'inventaire ajoutés.`);

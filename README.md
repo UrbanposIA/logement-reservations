@@ -3,30 +3,35 @@
 Espace propriétaire (calendrier, réservations, fiches clients) et page client temporaire
 (infos maison, état des lieux d'entrée, questions au propriétaire).
 
-Stack : Next.js 16 (App Router) · Prisma 6 · SQLite · Tailwind 4.
+Stack : Next.js 16 (App Router) · Prisma 6 · Postgres (Supabase en ligne) · Tailwind 4. Hébergement prévu : Vercel.
 
 ## Démarrer en local
 
 ```bash
-cp .env.example .env
+cp .env.example .env        # puis adapter DATABASE_URL / DIRECT_URL à votre Postgres
 npm install                 # lance aussi prisma generate
-npx prisma db push          # crée la base SQLite
+npx prisma db push          # crée les tables
+npm run create-user -- vous@exemple.be "un mot de passe d'au moins 12 caractères"
 node prisma/guest-seed.mjs  # facultatif : infos maison et inventaire de départ, à compléter
-npm run create-owner -- vous@exemple.be "un mot de passe d'au moins 12 caractères"
 npm run dev                 # http://localhost:3000
 ```
 
-`npm run create-owner` sert aussi à changer le mot de passe (et ferme les sessions ouvertes).
+`npm run create-user` crée le compte propriétaire (et un premier logement « Ma maison »), ou change un mot de passe
+(les sessions ouvertes sont fermées). Pour un compte ménage : ajouter `menage "Prénom"` à la fin, ou passer par
+`/proprio/equipe`.
 
 ## Pages
 
 | Chemin | Rôle |
 | --- | --- |
-| `/connexion` | Connexion du propriétaire |
+| `/connexion` | Connexion (propriétaire et ménage) |
 | `/proprio` | Calendrier du mois, séjours à venir, « + » sur un jour libre pour réserver |
 | `/proprio/reservations` | Liste à venir / passées, création, fiche, modification, suppression |
 | `/proprio/clients` | Fiches clients réutilisables (recherche, historique des séjours) |
 | `/proprio/maison`, `/proprio/inventaire`, `/proprio/messages` | Contenu de la page client et messages |
+| `/proprio/logements` | Logements (chacun a son calendrier, ses infos et son inventaire) |
+| `/proprio/equipe` | Comptes ménage : créer, désactiver, changer le mot de passe |
+| `/menage` | Espace ménage : départs à venir, état des lieux de sortie |
 | `/s/<jeton>` | Page du client, sans compte, via le lien de sa réservation |
 
 ## Discrétion
@@ -38,16 +43,21 @@ npm run dev                 # http://localhost:3000
 
 ## Règles et hypothèses (à confirmer)
 
-- Un seul compte propriétaire, créé en ligne de commande (pas d'inscription publique).
+- Comptes créés en ligne de commande ou par le propriétaire (pas d'inscription publique). Rôles : propriétaire, ménage.
+- Le ménage voit seulement les départs (nom de famille, logement, nombre de personnes), pas les clients, prix ni messages.
 - Lien client actif de 2 jours avant l'arrivée à 1 jour après le départ, jamais si la réservation est annulée (`lib/access.ts`).
-- Deux réservations non annulées ne peuvent pas se chevaucher ; le jour de départ de l'une peut être le jour d'arrivée de l'autre.
+- Dans un même logement, deux réservations non annulées ne peuvent pas se chevaucher ; le jour de départ de l'une peut être le jour d'arrivée de l'autre.
 - Statuts : confirmée, option, annulée. Les annulées n'apparaissent pas dans le calendrier.
 - Une fiche client avec des réservations ne peut pas être supprimée.
 - Session propriétaire : 30 jours. 5 essais de connexion ratés bloquent 15 minutes (en mémoire du processus).
 
-## Mise en ligne
+## Mise en ligne (Vercel + Supabase)
 
-Il faut un hébergement Node.js (≥ 20) avec un disque persistant pour le fichier SQLite :
-`npm ci && npx prisma db push && npm run build && npm start`.
-Définir `DATABASE_URL` (chemin absolu conseillé, hors du dossier déployé) et `APP_URL`.
-Sauvegarder régulièrement le fichier `.db`.
+1. Supabase : créer un projet (région UE), puis un bucket Storage **privé** nommé `photos`.
+2. Vercel : importer le dépôt, et définir les variables `DATABASE_URL`, `DIRECT_URL`, `APP_URL`,
+   `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY` (voir `.env.example`).
+3. Depuis votre machine, avec `DATABASE_URL`/`DIRECT_URL` de Supabase : `npx prisma db push`,
+   puis `npm run create-user -- …` et, si voulu, `node prisma/guest-seed.mjs`.
+4. Vercel → Settings → Deployment Protection : laisser la protection sur les URL de prévisualisation.
+
+Les photos sont compressées dans le navigateur avant envoi (Vercel limite une requête à 4,5 Mo).

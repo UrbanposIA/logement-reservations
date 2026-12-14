@@ -3,7 +3,7 @@
 import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import { prisma } from "@/lib/db";
-import { requireOwner } from "@/lib/auth";
+import { hashPassword, requireOwner } from "@/lib/auth";
 import { newToken } from "@/lib/token";
 import { formatDayShort, parseDay } from "@/lib/dates";
 
@@ -70,6 +70,8 @@ export async function saveReservation(_prev: FormState, fd: FormData): Promise<F
   const fail = (error: string): FormState => ({ error, values: values(fd), n: Date.now() });
 
   const id = Number(fd.get("id")) || null;
+  const propertyId = Number(fd.get("propertyId"));
+  if (!propertyId || !(await prisma.property.findUnique({ where: { id: propertyId } }))) return fail("Choisissez le logement.");
   const checkIn = parseDay(str(fd, "checkIn", 10));
   const checkOut = parseDay(str(fd, "checkOut", 10));
   if (!checkIn || !checkOut) return fail("Indiquez les dates d'arrivée et de départ.");
@@ -85,6 +87,7 @@ export async function saveReservation(_prev: FormState, fd: FormData): Promise<F
   if (status !== "annulee") {
     const clash = await prisma.reservation.findFirst({
       where: {
+        propertyId,
         status: { not: "annulee" },
         checkIn: { lt: checkOut },
         checkOut: { gt: checkIn },
@@ -115,6 +118,7 @@ export async function saveReservation(_prev: FormState, fd: FormData): Promise<F
   }
 
   const data = {
+    propertyId,
     clientId,
     checkIn,
     checkOut,
@@ -145,4 +149,55 @@ export async function regenerateAccessToken(id: number) {
   await prisma.reservation.update({ where: { id }, data: { accessToken: newToken() } });
   revalidatePath(`/proprio/reservations/${id}`);
   redirect(`/proprio/reservations/${id}?lien=nouveau`);
+}
+
+// ---------------- Logements ----------------
+
+export async function saveProperty(_prev: FormState, fd: FormData): Promise<FormState> {
+  await requireOwner();
+  const id = Number(fd.get("id")) || null;
+  const data = { name: str(fd, "name", 100), address: str(fd, "address", 300) };
+  if (!data.name) return { error: "Donnez un nom au logement.", values: values(fd), n: Date.now() };
+  if (id) await prisma.property.update({ where: { id }, data });
+  else await prisma.property.create({ data });
+  revalidatePath("/proprio", "layout");
+  redirect("/proprio/logements");
+}
+
+// ---------------- Équipe (comptes ménage) ----------------
+
+export async function createCleaner(_prev: FormState, fd: FormData): Promise<FormState> {
+  await requireOwner();
+  const fail = (error: string): FormState => ({ error, values: { ...values(fd), password: "" }, n: Date.now() });
+  const name = str(fd, "name", 100);
+  const email = str(fd, "email", 200).toLowerCase();
+  const password = String(fd.get("password") ?? "");
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return fail("Adresse e-mail non valide.");
+  if (password.length < 12) return fail("Le mot de passe doit faire au moins 12 caractères.");
+  if (await prisma.user.findUnique({ where: { email } })) return fail("Un compte existe déjà avec cet e-mail.");
+  await prisma.user.create({ data: { name, email, role: "menage", passwordHash: await hashPassword(password) } });
+  revalidatePath("/proprio/equipe");
+  return { n: Date.now() };
+}
+
+export async function setUserActive(userId: number, active: boolean) {
+  const me = await requireOwner();
+  if (userId === me.id) return;
+  await prisma.user.update({ where: { id: userId }, data: { active } });
+  if (!active) await prisma.session.deleteMany({ where: { userId } });
+  revalidatePath("/proprio/equipe");
+}
+
+export async function resetPassword(_prev: FormState, fd: FormData): Promise<FormState> {
+  await requireOwner();
+  const userId = Number(fd.get("userId"));
+  const password = String(fd.get("password") ?? "");
+  if (password.length < 12) return { error: "Au moins 12 caractères.", n: Date.now() };
+  const u = await prisma.user.findUnique({ where: { id: userId } });
+  // Seulement les comptes ménage (le propriétaire change le sien avec npm run create-user).
+  if (!u || u.role !== "menage") return { error: "Compte introuvable.", n: Date.now() };
+  await prisma.user.update({ where: { id: userId }, data: { passwordHash: await hashPassword(password) } });
+  await prisma.session.deleteMany({ where: { userId } });
+  revalidatePath("/proprio/equipe");
+  return { n: Date.now(), values: { ok: "1" } };
 }

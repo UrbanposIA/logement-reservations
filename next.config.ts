@@ -4,6 +4,8 @@ import type { NextConfig } from "next";
 // et chaque réponse demande aux moteurs de ne pas indexer.
 const nextConfig: NextConfig = {
   poweredByHeader: false,
+  // Photos d'état des lieux : compressées dans le navigateur avant envoi (Vercel limite une requête à 4,5 Mo).
+  experimental: { serverActions: { bodySizeLimit: "5mb" } },
   turbopack: {
     rules: {
       "*.css": {

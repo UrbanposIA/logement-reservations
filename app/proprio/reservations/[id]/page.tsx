@@ -31,7 +31,7 @@ export default async function ReservationPage({
   await requireOwner();
   const id = Number((await params).id);
   const { lien } = await searchParams;
-  const r = Number.isInteger(id) ? await prisma.reservation.findUnique({ where: { id }, include: { client: true } }) : null;
+  const r = Number.isInteger(id) ? await prisma.reservation.findUnique({ where: { id }, include: { client: true, property: true } }) : null;
   if (!r) notFound();
 
   const link = `${await baseUrl()}/s/${r.accessToken}`;
@@ -82,6 +82,7 @@ export default async function ReservationPage({
         <div>
           <h2 className="mb-2 font-semibold">Séjour</h2>
           <dl className="space-y-1 text-stone-700">
+            <div><dt className="inline text-stone-500">Logement : </dt><dd className="inline">{r.property.name}</dd></div>
             <div><dt className="inline text-stone-500">Personnes : </dt><dd className="inline">{guests(r)}</dd></div>
             {r.price && <div><dt className="inline text-stone-500">Prix : </dt><dd className="inline">{r.price}</dd></div>}
             <div><dt className="inline text-stone-500">Créée le : </dt><dd className="inline">{formatDateTime(r.createdAt)}</dd></div>

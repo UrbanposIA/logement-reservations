@@ -16,14 +16,14 @@ export async function login(_prev: LoginState, formData: FormData): Promise<Logi
   if (isRateLimited(key)) {
     return { error: "Trop de tentatives. Réessayez dans 15 minutes.", email, n: Date.now() };
   }
-  const owner = email && password ? await verifyCredentials(email, password) : null;
-  if (!owner) {
+  const user = email && password ? await verifyCredentials(email, password) : null;
+  if (!user) {
     recordFailure(key);
     return { error: "E-mail ou mot de passe incorrect.", email, n: Date.now() };
   }
   clearFailures(key);
-  await createSession(owner.id);
-  redirect("/proprio");
+  await createSession(user.id);
+  redirect(user.role === "menage" ? "/menage" : "/proprio");
 }
 
 export async function logout() {

@@ -3,28 +3,44 @@ generator client {
 }
 
 datasource db {
-  provider = "sqlite"
-  url      = env("DATABASE_URL")
+  provider  = "postgresql"
+  url       = env("DATABASE_URL") // Supabase : URL du pooler (port 6543, ?pgbouncer=true)
+  directUrl = env("DIRECT_URL") // Supabase : connexion directe (port 5432), pour prisma db push / migrate
 }
 
 // ---------- Espace propriétaire ----------
 
-model Owner {
+// Un logement. Une seule maison pour l'instant, mais tout est rattaché à un logement.
+model Property {
+  id                Int                @id @default(autoincrement())
+  name              String
+  address           String             @default("")
+  createdAt         DateTime           @default(now())
+  reservations      Reservation[]
+  houseInfoSections HouseInfoSection[]
+  inventoryItems    InventoryItem[]
+}
+
+// Comptes avec connexion : propriétaire ou femme de ménage.
+model User {
   id           Int       @id @default(autoincrement())
   email        String    @unique
+  name         String    @default("")
+  role         String    @default("proprietaire") // proprietaire | menage
   passwordHash String
+  active       Boolean   @default(true)
   createdAt    DateTime  @default(now())
   sessions     Session[]
 }
 
 model Session {
   id        String   @id // token aléatoire (cookie)
-  ownerId   Int
-  owner     Owner    @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+  userId    Int
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
   expiresAt DateTime
   createdAt DateTime @default(now())
 
-  @@index([ownerId])
+  @@index([userId])
 }
 
 model Client {
@@ -43,6 +59,8 @@ model Client {
 
 model Reservation {
   id          Int      @id @default(autoincrement())
+  propertyId  Int
+  property    Property @relation(fields: [propertyId], references: [id], onDelete: Restrict)
   clientId    Int
   client      Client   @relation(fields: [clientId], references: [id], onDelete: Restrict)
   checkIn     DateTime // jour d'arrivée, minuit UTC
@@ -61,7 +79,7 @@ model Reservation {
   inventorySubmission InventorySubmission?
   guestMessages       GuestMessage[]
 
-  @@index([checkIn, checkOut])
+  @@index([propertyId, checkIn, checkOut])
   @@index([clientId])
 }
 
@@ -70,18 +88,22 @@ model Reservation {
 // Une section de la page "Infos maison" (Arrivée, Piscine, Cuisine, Départ...).
 // body : texte simple ; une ligne qui commence par "- " devient une puce.
 model HouseInfoSection {
-  id        Int      @id @default(autoincrement())
-  title     String
-  icon      String? // emoji facultatif
-  body      String
-  order     Int      @default(0)
-  updatedAt DateTime @updatedAt
+  id         Int      @id @default(autoincrement())
+  propertyId Int
+  property   Property @relation(fields: [propertyId], references: [id], onDelete: Cascade)
+  title      String
+  icon       String? // emoji facultatif
+  body       String
+  order      Int      @default(0)
+  updatedAt  DateTime @updatedAt
 }
 
 // Un élément de l'inventaire (état des lieux d'entrée).
 // On n'efface pas un élément déjà contrôlé : on passe active à false.
 model InventoryItem {
   id          Int              @id @default(autoincrement())
+  propertyId  Int
+  property    Property         @relation(fields: [propertyId], references: [id], onDelete: Cascade)
   category    String // "Vaisselle", "Ustensiles", "Linge"...
   name        String
   expectedQty Int              @default(1)

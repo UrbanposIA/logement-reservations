@@ -3,14 +3,26 @@ import { prisma } from "@/lib/db";
 import { requireOwner } from "@/lib/auth";
 import { addDays, formatDayShort, formatMonth, nights, parseDay, toDayString, todayUTC } from "@/lib/dates";
 import { clientName, guests, STATUS_STYLE } from "@/lib/format";
+import { resolveProperty } from "@/lib/properties";
+import PropertySwitcher from "./PropertySwitcher";
 
 export const metadata = { title: "Calendrier" };
 
 const WEEKDAYS = ["Lun", "Mar", "Mer", "Jeu", "Ven", "Sam", "Dim"];
 
-export default async function CalendarPage({ searchParams }: { searchParams: Promise<{ mois?: string }> }) {
+export default async function CalendarPage({ searchParams }: { searchParams: Promise<{ mois?: string; logement?: string }> }) {
   await requireOwner();
-  const { mois } = await searchParams;
+  const { mois, logement } = await searchParams;
+  const { all, current } = await resolveProperty(logement);
+  if (!current) {
+    return (
+      <div className="card mx-auto max-w-md text-center">
+        <p className="mb-4 text-stone-600">Ajoutez d&apos;abord votre logement.</p>
+        <Link href="/proprio/logements" className="btn-primary">Ajouter un logement</Link>
+      </div>
+    );
+  }
+  const lg = all.length > 1 ? `&logement=${current.id}` : "";
   const today = todayUTC();
   const monthStart = (mois && parseDay(`${mois}-01`)) || parseDay(toDayString(today).slice(0, 7) + "-01")!;
   const y = monthStart.getUTCFullYear();
@@ -28,12 +40,12 @@ export default async function CalendarPage({ searchParams }: { searchParams: Pro
 
   const [reservations, upcoming] = await Promise.all([
     prisma.reservation.findMany({
-      where: { status: { not: "annulee" }, checkIn: { lt: gridEnd }, checkOut: { gt: gridStart } },
+      where: { propertyId: current.id, status: { not: "annulee" }, checkIn: { lt: gridEnd }, checkOut: { gt: gridStart } },
       include: { client: true },
       orderBy: { checkIn: "asc" },
     }),
     prisma.reservation.findMany({
-      where: { status: { not: "annulee" }, checkOut: { gte: today } },
+      where: { propertyId: current.id, status: { not: "annulee" }, checkOut: { gte: today } },
       include: { client: true },
       orderBy: { checkIn: "asc" },
       take: 6,
@@ -41,15 +53,17 @@ export default async function CalendarPage({ searchParams }: { searchParams: Pro
   ]);
 
   return (
+    <div className="space-y-4">
+    <PropertySwitcher all={all} currentId={current.id} href={(id) => `/proprio?mois=${toDayString(monthStart).slice(0, 7)}&logement=${id}`} />
     <div className="grid gap-6 lg:grid-cols-[1fr_280px]">
       <section className="card p-0">
         <div className="flex items-center justify-between gap-2 border-b border-stone-200 px-4 py-3">
-          <Link href={`/proprio?mois=${prev}`} className="btn-secondary px-3" aria-label="Mois précédent">←</Link>
+          <Link href={`/proprio?mois=${prev}${lg}`} className="btn-secondary px-3" aria-label="Mois précédent">←</Link>
           <div className="text-center">
             <h1 className="text-lg font-semibold capitalize">{formatMonth(monthStart)}</h1>
             <Link href="/proprio" className="text-xs text-teal-700 hover:underline">Aujourd&apos;hui</Link>
           </div>
-          <Link href={`/proprio?mois=${next}`} className="btn-secondary px-3" aria-label="Mois suivant">→</Link>
+          <Link href={`/proprio?mois=${next}${lg}`} className="btn-secondary px-3" aria-label="Mois suivant">→</Link>
         </div>
 
         <div className="grid grid-cols-7 border-b border-stone-200 text-center text-xs font-medium text-stone-500">
@@ -77,7 +91,7 @@ export default async function CalendarPage({ searchParams }: { searchParams: Pro
                   </span>
                   {free && (
                     <Link
-                      href={`/proprio/reservations/nouvelle?arrivee=${ds}`}
+                      href={`/proprio/reservations/nouvelle?arrivee=${ds}${lg}`}
                       className="text-sm leading-none text-teal-700 opacity-0 transition group-hover:opacity-100 focus:opacity-100 max-sm:opacity-60"
                       title="Nouvelle réservation à cette date"
                     >
@@ -122,7 +136,7 @@ export default async function CalendarPage({ searchParams }: { searchParams: Pro
       </section>
 
       <aside className="space-y-4">
-        <Link href="/proprio/reservations/nouvelle" className="btn-primary w-full">+ Nouvelle réservation</Link>
+        <Link href={`/proprio/reservations/nouvelle?logement=${current.id}`} className="btn-primary w-full">+ Nouvelle réservation</Link>
         <div className="card">
           <h2 className="mb-3 text-sm font-semibold text-stone-700">Séjours à venir</h2>
           {upcoming.length === 0 && <p className="text-sm text-stone-500">Aucune réservation à venir.</p>}
@@ -147,6 +161,7 @@ export default async function CalendarPage({ searchParams }: { searchParams: Pro
           </ul>
         </div>
       </aside>
+    </div>
     </div>
   );
 }

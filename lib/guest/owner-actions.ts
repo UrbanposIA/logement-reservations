@@ -3,6 +3,7 @@
 // Actions du propriétaire pour la partie client : infos maison, inventaire, messages.
 import { revalidatePath } from "next/cache";
 import { prisma } from "@/lib/db";
+import { resolveProperty } from "@/lib/properties";
 import { requireOwner } from "@/lib/auth";
 
 function str(fd: FormData, key: string, max = 5000) {
@@ -24,7 +25,7 @@ export async function saveSection(fd: FormData) {
     order: int(fd, "order", 0),
   };
   if (id) await prisma.houseInfoSection.update({ where: { id }, data });
-  else await prisma.houseInfoSection.create({ data });
+  else await prisma.houseInfoSection.create({ data: { ...data, propertyId: (await resolveProperty(str(fd, "propertyId", 12))).current!.id } }); // TODO fil page client : propertyId du sélecteur
   revalidatePath("/proprio/maison");
 }
 
@@ -45,7 +46,7 @@ export async function saveItem(fd: FormData) {
     order: int(fd, "order", 0),
   };
   if (id) await prisma.inventoryItem.update({ where: { id }, data });
-  else await prisma.inventoryItem.create({ data });
+  else await prisma.inventoryItem.create({ data: { ...data, propertyId: (await resolveProperty(str(fd, "propertyId", 12))).current!.id } }); // TODO fil page client : propertyId du sélecteur
   revalidatePath("/proprio/inventaire");
 }
 
