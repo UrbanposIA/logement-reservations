@@ -1,5 +1,6 @@
 import "server-only";
 import { prisma } from "@/lib/db";
+import { getPhotos } from "@/lib/guest/data";
 
 /** Nombre de messages clients non lus, pour un badge dans la navigation propriétaire. */
 export function countUnreadGuestMessages() {
@@ -25,15 +26,19 @@ export async function getConversations() {
 }
 
 export async function getReservationGuestActivity(reservationId: number) {
-  const [items, checks, submission, messages] = await Promise.all([
-    prisma.inventoryItem.count({ where: { active: true } }),
-    prisma.inventoryCheck.findMany({
-      where: { reservationId },
-      include: { item: true },
-      orderBy: [{ item: { category: "asc" } }, { item: { order: "asc" } }],
-    }),
-    prisma.inventorySubmission.findUnique({ where: { reservationId } }),
-    prisma.guestMessage.findMany({ where: { reservationId }, orderBy: { createdAt: "asc" } }),
-  ]);
-  return { itemCount: items, checks, submission, messages };
+  const reservation = await prisma.reservation.findUnique({ where: { id: reservationId }, select: { propertyId: true } });
+  const propertyId = reservation?.propertyId ?? -1;
+  const itemOrder = [{ item: { category: "asc" as const } }, { item: { order: "asc" as const } }];
+  const [itemCount, checks, submission, messages, exitChecks, exitSubmission, entryPhotos, exitPhotos] =
+    await Promise.all([
+      prisma.inventoryItem.count({ where: { propertyId, active: true } }),
+      prisma.inventoryCheck.findMany({ where: { reservationId }, include: { item: true }, orderBy: itemOrder }),
+      prisma.inventorySubmission.findUnique({ where: { reservationId } }),
+      prisma.guestMessage.findMany({ where: { reservationId }, orderBy: { createdAt: "asc" } }),
+      prisma.exitCheck.findMany({ where: { reservationId }, include: { item: true }, orderBy: itemOrder }),
+      prisma.exitSubmission.findUnique({ where: { reservationId }, include: { user: true } }),
+      getPhotos(reservationId, "entree"),
+      getPhotos(reservationId, "sortie"),
+    ]);
+  return { itemCount, checks, submission, messages, exitChecks, exitSubmission, entryPhotos, exitPhotos };
 }

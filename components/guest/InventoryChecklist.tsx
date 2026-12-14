@@ -1,11 +1,45 @@
 "use client";
 
 import { useMemo, useState, useTransition } from "react";
-import { markCategoryOk, saveCheck, submitInventory } from "@/lib/guest/actions";
-import type { CheckStatus } from "@/lib/guest/format";
+import {
+  deleteEntryPhoto,
+  markCategoryOk,
+  saveCheck,
+  submitInventory,
+  uploadEntryPhoto,
+} from "@/lib/guest/actions";
+import {
+  deleteExitPhoto,
+  markExitCategoryOk,
+  saveExitCheck,
+  submitExit,
+  uploadExitPhoto,
+} from "@/lib/guest/exit-actions";
+import { STATUS_LABELS, type CheckStatus } from "@/lib/guest/format";
+import { PhotoStrip, type Photo } from "@/components/guest/PhotoStrip";
 
 type Item = { id: number; category: string; name: string; expectedQty: number };
 type Check = { itemId: number; status: string; qty: number | null; comment: string | null };
+type Target = { kind: "entree"; token: string } | { kind: "sortie"; reservationId: number };
+type CheckInput = { itemId: number; status: CheckStatus; qty: number | null; comment: string | null };
+
+/** Les mêmes opérations, pour le client (lien) ou pour le ménage (compte). */
+function api(t: Target) {
+  if (t.kind === "entree") {
+    return {
+      save: (i: CheckInput) => saveCheck(t.token, i),
+      allOk: (c: string) => markCategoryOk(t.token, c),
+      upload: (fd: FormData) => uploadEntryPhoto(t.token, fd),
+      remove: (id: number) => deleteEntryPhoto(t.token, id),
+    };
+  }
+  return {
+    save: (i: CheckInput) => saveExitCheck(t.reservationId, i),
+    allOk: (c: string) => markExitCategoryOk(t.reservationId, c),
+    upload: (fd: FormData) => uploadExitPhoto(t.reservationId, fd),
+    remove: (id: number) => deleteExitPhoto(t.reservationId, id),
+  };
+}
 
 const BUTTONS: { status: CheckStatus; label: string; on: string }[] = [
   { status: "ok", label: "OK", on: "bg-emerald-600 text-white border-emerald-600" },
@@ -14,16 +48,23 @@ const BUTTONS: { status: CheckStatus; label: string; on: string }[] = [
 ];
 
 export function InventoryChecklist({
-  token,
+  target,
   items,
   initialChecks,
+  photos,
   locked,
+  entryHints,
 }: {
-  token: string;
+  target: Target;
   items: Item[];
   initialChecks: Check[];
+  photos: Photo[];
   locked: boolean;
+  /** Sortie : ce que le client avait signalé à l'entrée, par élément. */
+  entryHints?: Record<number, { status: string; comment: string | null }>;
 }) {
+  const a = useMemo(() => api(target), [target]);
+  const isEntry = target.kind === "entree";
   const [checks, setChecks] = useState<Record<number, Check>>(
     () => Object.fromEntries(initialChecks.map((c) => [c.itemId, c])),
   );
@@ -43,6 +84,7 @@ export function InventoryChecklist({
   const checkedCount = items.filter((it) => checks[it.id]).length;
   const issues = items.filter((it) => checks[it.id] && checks[it.id].status !== "ok");
   const readOnly = done || locked;
+  const photosFor = (itemId: number | null) => photos.filter((p) => p.itemId === itemId);
 
   function update(itemId: number, patch: Partial<Check>, persist = true) {
     const prev: Check | undefined = checks[itemId];
@@ -55,7 +97,7 @@ export function InventoryChecklist({
     setChecks((c) => ({ ...c, [itemId]: next }));
     if (!persist) return;
     startTransition(async () => {
-      const res = await saveCheck(token, {
+      const res = await a.save({
         itemId,
         status: next.status as CheckStatus,
         qty: next.qty,
@@ -81,13 +123,20 @@ export function InventoryChecklist({
       return copy;
     });
     startTransition(async () => {
-      const res = await markCategoryOk(token, category);
+      const res = await a.allOk(category);
       if (!res.ok) setError(res.error);
     });
   }
 
+  function uploadFor(itemId: number | null) {
+    return (fd: FormData) => {
+      if (itemId) fd.append("itemId", String(itemId));
+      return a.upload(fd);
+    };
+  }
+
   if (items.length === 0) {
-    return <p className="text-stone-500">L&apos;inventaire n&apos;a pas encore été préparé par le propriétaire.</p>;
+    return <p className="text-stone-500">L&apos;inventaire de ce logement n&apos;a pas encore été préparé.</p>;
   }
 
   return (
@@ -109,7 +158,9 @@ export function InventoryChecklist({
 
       {readOnly && (
         <div className="rounded-xl border border-emerald-200 bg-emerald-50 p-4 text-emerald-900">
-          Merci, votre état des lieux d&apos;entrée a été validé et transmis au propriétaire.
+          {isEntry
+            ? "Merci, votre état des lieux d'entrée a été validé et transmis au propriétaire."
+            : "État des lieux de sortie validé et transmis au propriétaire."}
         </div>
       )}
 
@@ -130,12 +181,19 @@ export function InventoryChecklist({
           <ul className="divide-y divide-stone-100">
             {catItems.map((it) => {
               const c = checks[it.id];
+              const hint = entryHints?.[it.id];
               return (
                 <li key={it.id} className="px-4 py-3">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <span>
                       {it.name}
                       {it.expectedQty > 1 && <span className="text-stone-500"> × {it.expectedQty}</span>}
+                      {hint && hint.status !== "ok" && (
+                        <span className="block text-xs text-amber-700">
+                          Signalé à l&apos;entrée : {STATUS_LABELS[hint.status] ?? hint.status}
+                          {hint.comment ? ` (« ${hint.comment} »)` : ""}
+                        </span>
+                      )}
                     </span>
                     <div className="flex gap-1" role="group" aria-label={`État : ${it.name}`}>
                       {BUTTONS.map((b) => (
@@ -155,33 +213,42 @@ export function InventoryChecklist({
                     </div>
                   </div>
                   {c && c.status !== "ok" && (
-                    <div className="mt-2 flex flex-wrap gap-2">
-                      {c.status === "manquant" && it.expectedQty > 1 && (
-                        <label className="flex items-center gap-1 text-sm">
-                          Présents :
-                          <input
-                            type="number"
-                            min={0}
-                            max={it.expectedQty}
-                            disabled={readOnly}
-                            value={c.qty ?? ""}
-                            onChange={(e) =>
-                              update(it.id, { qty: e.target.value === "" ? null : Number(e.target.value) }, false)
-                            }
-                            onBlur={() => update(it.id, {})}
-                            className="w-16 rounded-lg border border-stone-300 px-2 py-1"
-                          />
-                        </label>
-                      )}
-                      <input
-                        type="text"
-                        placeholder="Précisez (facultatif)"
-                        disabled={readOnly}
-                        value={c.comment ?? ""}
-                        maxLength={500}
-                        onChange={(e) => update(it.id, { comment: e.target.value }, false)}
-                        onBlur={() => update(it.id, {})}
-                        className="min-w-0 flex-1 rounded-lg border border-stone-300 px-2 py-1 text-sm"
+                    <div className="mt-2 space-y-2">
+                      <div className="flex flex-wrap gap-2">
+                        {c.status === "manquant" && it.expectedQty > 1 && (
+                          <label className="flex items-center gap-1 text-sm">
+                            Présents :
+                            <input
+                              type="number"
+                              min={0}
+                              max={it.expectedQty}
+                              disabled={readOnly}
+                              value={c.qty ?? ""}
+                              onChange={(e) =>
+                                update(it.id, { qty: e.target.value === "" ? null : Number(e.target.value) }, false)
+                              }
+                              onBlur={() => update(it.id, {})}
+                              className="w-16 rounded-lg border border-stone-300 px-2 py-1"
+                            />
+                          </label>
+                        )}
+                        <input
+                          type="text"
+                          placeholder="Précisez (facultatif)"
+                          disabled={readOnly}
+                          value={c.comment ?? ""}
+                          maxLength={500}
+                          onChange={(e) => update(it.id, { comment: e.target.value }, false)}
+                          onBlur={() => update(it.id, {})}
+                          className="min-w-0 flex-1 rounded-lg border border-stone-300 px-2 py-1 text-sm"
+                        />
+                      </div>
+                      <PhotoStrip
+                        photos={photosFor(it.id)}
+                        readOnly={readOnly}
+                        label="Photo"
+                        onUpload={uploadFor(it.id)}
+                        onDelete={a.remove}
                       />
                     </div>
                   )}
@@ -192,6 +259,19 @@ export function InventoryChecklist({
         </section>
       ))}
 
+      <section className="space-y-2 rounded-2xl border border-stone-200 bg-white p-4">
+        <h3 className="font-semibold">Photos générales</h3>
+        {!readOnly && (
+          <p className="text-sm text-stone-600">
+            {isEntry
+              ? "Facultatif : une photo de chaque pièce à votre arrivée, ou de tout ce qui vous semble utile."
+              : "Facultatif : une photo de chaque pièce après le départ."}
+          </p>
+        )}
+        <PhotoStrip photos={photosFor(null)} readOnly={readOnly} onUpload={uploadFor(null)} onDelete={a.remove} />
+        {readOnly && photosFor(null).length === 0 && <p className="text-sm text-stone-500">Aucune photo.</p>}
+      </section>
+
       {error && <p className="text-sm text-rose-700">{error}</p>}
 
       {!readOnly && (
@@ -199,10 +279,14 @@ export function InventoryChecklist({
           className="space-y-3 rounded-2xl border border-stone-200 bg-white p-4"
           action={(fd) => {
             startTransition(async () => {
-              const res = await submitInventory(token, {
-                signatureName: String(fd.get("signatureName") ?? ""),
-                generalComment: String(fd.get("generalComment") ?? ""),
-              });
+              const generalComment = String(fd.get("generalComment") ?? "");
+              const res =
+                target.kind === "entree"
+                  ? await submitInventory(target.token, {
+                      signatureName: String(fd.get("signatureName") ?? ""),
+                      generalComment,
+                    })
+                  : await submitExit(target.reservationId, { generalComment });
               if (res.ok) {
                 setDone(true);
                 setError(null);
@@ -221,14 +305,16 @@ export function InventoryChecklist({
             placeholder="Remarque générale (facultatif)"
             className="w-full rounded-lg border border-stone-300 px-3 py-2 text-sm"
           />
-          <input
-            name="signatureName"
-            required
-            minLength={2}
-            maxLength={120}
-            placeholder="Votre nom, en guise de signature"
-            className="w-full rounded-lg border border-stone-300 px-3 py-2 text-sm"
-          />
+          {isEntry && (
+            <input
+              name="signatureName"
+              required
+              minLength={2}
+              maxLength={120}
+              placeholder="Votre nom, en guise de signature"
+              className="w-full rounded-lg border border-stone-300 px-3 py-2 text-sm"
+            />
+          )}
           <button
             type="submit"
             disabled={pending || checkedCount < items.length}

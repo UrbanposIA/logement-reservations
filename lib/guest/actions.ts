@@ -6,9 +6,17 @@
 import { revalidatePath } from "next/cache";
 import { prisma } from "@/lib/db";
 import { findReservationByToken } from "@/lib/access";
-import { CHECK_STATUSES, type CheckStatus } from "@/lib/guest/format";
+import {
+  addPhotoFor,
+  markCategoryOkFor,
+  remainingCount,
+  removePhotoFor,
+  saveCheckFor,
+  type CheckInput,
+  type Result,
+} from "@/lib/guest/inspection";
 
-type Result = { ok: true } | { ok: false; error: string };
+const CLOSED = { ok: false as const, error: "Ce lien n'est plus actif." };
 
 async function openReservation(token: string) {
   const access = await findReservationByToken(token);
@@ -16,75 +24,44 @@ async function openReservation(token: string) {
   return access.reservation;
 }
 
-export async function saveCheck(
-  token: string,
-  input: { itemId: number; status: CheckStatus; qty?: number | null; comment?: string | null },
-): Promise<Result> {
-  const reservation = await openReservation(token);
-  if (!reservation) return { ok: false, error: "Ce lien n'est plus actif." };
-  if (!CHECK_STATUSES.includes(input.status)) return { ok: false, error: "Statut inconnu." };
-
-  const submitted = await prisma.inventorySubmission.findUnique({ where: { reservationId: reservation.id } });
-  if (submitted) return { ok: false, error: "L'état des lieux a déjà été validé." };
-
-  const item = await prisma.inventoryItem.findFirst({ where: { id: input.itemId, active: true } });
-  if (!item) return { ok: false, error: "Élément introuvable." };
-
-  const comment = input.status === "ok" ? null : (input.comment ?? "").trim().slice(0, 500) || null;
-  const qty =
-    input.status === "ok" || input.qty == null || !Number.isFinite(input.qty)
-      ? null
-      : Math.max(0, Math.min(999, Math.round(input.qty)));
-
-  await prisma.inventoryCheck.upsert({
-    where: { reservationId_itemId: { reservationId: reservation.id, itemId: item.id } },
-    create: { reservationId: reservation.id, itemId: item.id, status: input.status, qty, comment },
-    update: { status: input.status, qty, comment },
-  });
-  return { ok: true };
+export async function saveCheck(token: string, input: CheckInput): Promise<Result> {
+  const r = await openReservation(token);
+  return r ? saveCheckFor("entree", r, input, null) : CLOSED;
 }
 
 /** Marque OK tous les éléments d'une catégorie qui n'ont pas encore de statut. */
 export async function markCategoryOk(token: string, category: string): Promise<Result> {
-  const reservation = await openReservation(token);
-  if (!reservation) return { ok: false, error: "Ce lien n'est plus actif." };
-  const submitted = await prisma.inventorySubmission.findUnique({ where: { reservationId: reservation.id } });
-  if (submitted) return { ok: false, error: "L'état des lieux a déjà été validé." };
+  const r = await openReservation(token);
+  return r ? markCategoryOkFor("entree", r, category, null) : CLOSED;
+}
 
-  const items = await prisma.inventoryItem.findMany({
-    where: { category, active: true, checks: { none: { reservationId: reservation.id } } },
-    select: { id: true },
-  });
-  await prisma.$transaction(
-    items.map((it) =>
-      prisma.inventoryCheck.create({ data: { reservationId: reservation.id, itemId: it.id, status: "ok" } }),
-    ),
-  );
-  return { ok: true };
+export async function uploadEntryPhoto(token: string, fd: FormData) {
+  const r = await openReservation(token);
+  return r ? addPhotoFor("entree", r, fd, null) : CLOSED;
+}
+
+export async function deleteEntryPhoto(token: string, photoId: number): Promise<Result> {
+  const r = await openReservation(token);
+  return r ? removePhotoFor("entree", r, photoId) : CLOSED;
 }
 
 export async function submitInventory(
   token: string,
   input: { signatureName: string; generalComment?: string },
 ): Promise<Result> {
-  const reservation = await openReservation(token);
-  if (!reservation) return { ok: false, error: "Ce lien n'est plus actif." };
+  const r = await openReservation(token);
+  if (!r) return CLOSED;
 
   const signatureName = input.signatureName.trim().slice(0, 120);
   if (signatureName.length < 2) return { ok: false, error: "Indiquez votre nom pour valider." };
 
-  const [itemCount, checkCount] = await Promise.all([
-    prisma.inventoryItem.count({ where: { active: true } }),
-    prisma.inventoryCheck.count({ where: { reservationId: reservation.id, item: { active: true } } }),
-  ]);
-  if (checkCount < itemCount) {
-    return { ok: false, error: `Il reste ${itemCount - checkCount} élément(s) à vérifier.` };
-  }
+  const left = await remainingCount("entree", r);
+  if (left > 0) return { ok: false, error: `Il reste ${left} élément(s) à vérifier.` };
 
   try {
     await prisma.inventorySubmission.create({
       data: {
-        reservationId: reservation.id,
+        reservationId: r.id,
         signatureName,
         generalComment: (input.generalComment ?? "").trim().slice(0, 2000) || null,
       },
@@ -97,29 +74,29 @@ export async function submitInventory(
 }
 
 export async function sendGuestMessage(token: string, body: string): Promise<Result> {
-  const reservation = await openReservation(token);
-  if (!reservation) return { ok: false, error: "Ce lien n'est plus actif." };
+  const r = await openReservation(token);
+  if (!r) return CLOSED;
 
   const text = body.trim().slice(0, 2000);
   if (!text) return { ok: false, error: "Votre message est vide." };
 
   // Limite simple contre l'abus : 20 messages par heure et par réservation.
   const recent = await prisma.guestMessage.count({
-    where: { reservationId: reservation.id, fromOwner: false, createdAt: { gte: new Date(Date.now() - 3600_000) } },
+    where: { reservationId: r.id, fromOwner: false, createdAt: { gte: new Date(Date.now() - 3600_000) } },
   });
   if (recent >= 20) return { ok: false, error: "Trop de messages envoyés, réessayez dans un moment." };
 
-  await prisma.guestMessage.create({ data: { reservationId: reservation.id, body: text } });
+  await prisma.guestMessage.create({ data: { reservationId: r.id, body: text } });
   revalidatePath(`/s/${token}`);
   return { ok: true };
 }
 
 /** Le client a vu les réponses du propriétaire. */
 export async function markOwnerRepliesRead(token: string): Promise<void> {
-  const reservation = await openReservation(token);
-  if (!reservation) return;
+  const r = await openReservation(token);
+  if (!r) return;
   await prisma.guestMessage.updateMany({
-    where: { reservationId: reservation.id, fromOwner: true, readAt: null },
+    where: { reservationId: r.id, fromOwner: true, readAt: null },
     data: { readAt: new Date() },
   });
 }

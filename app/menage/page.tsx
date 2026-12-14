@@ -12,7 +12,7 @@ export default async function DeparturesPage() {
   const today = todayUTC();
   const departures = await prisma.reservation.findMany({
     where: { status: { not: "annulee" }, checkOut: { gte: addDays(today, -7), lte: addDays(today, 21) } },
-    include: { property: true, client: { select: { lastName: true } } },
+    include: { property: true, client: { select: { lastName: true } }, exitSubmission: { select: { id: true } } },
     orderBy: { checkOut: "asc" },
   });
   const multi = new Set(departures.map((r) => r.propertyId)).size > 1 || (await prisma.property.count()) > 1;
@@ -33,7 +33,11 @@ export default async function DeparturesPage() {
               {multi && <>{r.property.name} · </>}Séjour {r.client.lastName} · {guests(r)}
             </div>
           </div>
-          <span className="text-sm text-teal-700">État des lieux →</span>
+          {r.exitSubmission ? (
+            <span className="rounded-full bg-emerald-50 px-2 py-0.5 text-sm text-emerald-800">Fait ✓</span>
+          ) : (
+            <span className="text-sm text-teal-700">État des lieux →</span>
+          )}
         </Link>
       </li>
     );

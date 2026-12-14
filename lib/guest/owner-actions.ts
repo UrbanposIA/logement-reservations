@@ -3,7 +3,6 @@
 // Actions du propriétaire pour la partie client : infos maison, inventaire, messages.
 import { revalidatePath } from "next/cache";
 import { prisma } from "@/lib/db";
-import { resolveProperty } from "@/lib/properties";
 import { requireOwner } from "@/lib/auth";
 
 function str(fd: FormData, key: string, max = 5000) {
@@ -12,6 +11,40 @@ function str(fd: FormData, key: string, max = 5000) {
 function int(fd: FormData, key: string, fallback = 0) {
   const n = Number(fd.get(key));
   return Number.isFinite(n) ? Math.round(n) : fallback;
+}
+
+/** Logement ciblé par un formulaire (champ caché propertyId). */
+async function propertyIdFrom(fd: FormData) {
+  const p = await prisma.property.findUnique({ where: { id: int(fd, "propertyId") }, select: { id: true } });
+  if (!p) throw new Error("Logement introuvable.");
+  return p.id;
+}
+
+/**
+ * Copie les infos maison ou l'inventaire d'un logement vers un autre (qui doit être vide).
+ * Champs : from, to, what = "maison" | "inventaire".
+ */
+export async function copyFromProperty(fd: FormData) {
+  await requireOwner();
+  const from = int(fd, "from");
+  const to = int(fd, "to");
+  const what = str(fd, "what", 20);
+  if (!from || !to || from === to) return;
+  if (what === "maison") {
+    if (await prisma.houseInfoSection.count({ where: { propertyId: to } })) return;
+    const rows = await prisma.houseInfoSection.findMany({ where: { propertyId: from } });
+    await prisma.houseInfoSection.createMany({
+      data: rows.map(({ title, icon, body, order }) => ({ propertyId: to, title, icon, body, order })),
+    });
+    revalidatePath("/proprio/maison");
+  } else if (what === "inventaire") {
+    if (await prisma.inventoryItem.count({ where: { propertyId: to } })) return;
+    const rows = await prisma.inventoryItem.findMany({ where: { propertyId: from, active: true } });
+    await prisma.inventoryItem.createMany({
+      data: rows.map(({ category, name, expectedQty, order }) => ({ propertyId: to, category, name, expectedQty, order })),
+    });
+    revalidatePath("/proprio/inventaire");
+  }
 }
 
 // ---- Infos maison ----
@@ -25,7 +58,7 @@ export async function saveSection(fd: FormData) {
     order: int(fd, "order", 0),
   };
   if (id) await prisma.houseInfoSection.update({ where: { id }, data });
-  else await prisma.houseInfoSection.create({ data: { ...data, propertyId: (await resolveProperty(str(fd, "propertyId", 12))).current!.id } }); // TODO fil page client : propertyId du sélecteur
+  else await prisma.houseInfoSection.create({ data: { ...data, propertyId: await propertyIdFrom(fd) } });
   revalidatePath("/proprio/maison");
 }
 
@@ -46,7 +79,7 @@ export async function saveItem(fd: FormData) {
     order: int(fd, "order", 0),
   };
   if (id) await prisma.inventoryItem.update({ where: { id }, data });
-  else await prisma.inventoryItem.create({ data: { ...data, propertyId: (await resolveProperty(str(fd, "propertyId", 12))).current!.id } }); // TODO fil page client : propertyId du sélecteur
+  else await prisma.inventoryItem.create({ data: { ...data, propertyId: await propertyIdFrom(fd) } });
   revalidatePath("/proprio/inventaire");
 }
 

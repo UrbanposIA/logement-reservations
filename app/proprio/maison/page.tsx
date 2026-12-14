@@ -1,14 +1,20 @@
 import { connection } from "next/server";
 import { requireOwner } from "@/lib/auth";
 import { getHouseInfo } from "@/lib/guest/data";
+import { resolveProperty } from "@/lib/properties";
+import PropertySwitcher from "@/app/proprio/PropertySwitcher";
+import { CopyFromProperty } from "@/components/guest/CopyFromProperty";
 import { deleteSection, saveSection } from "@/lib/guest/owner-actions";
 import { btn, btnDanger, card, input } from "@/components/guest/ui";
 
 
-export default async function MaisonPage() {
+export default async function MaisonPage({ searchParams }: PageProps<"/proprio/maison">) {
   await connection();
   await requireOwner();
-  const sections = await getHouseInfo();
+  const { logement } = await searchParams;
+  const { all, current } = await resolveProperty(typeof logement === "string" ? logement : null);
+  if (!current) return <p className="text-stone-500">Ajoutez d&apos;abord un logement.</p>;
+  const sections = await getHouseInfo(current.id);
   const nextOrder = (sections.at(-1)?.order ?? 0) + 10;
 
   return (
@@ -20,6 +26,11 @@ export default async function MaisonPage() {
           commence par « - » devient une puce ; une ligne vide sépare les paragraphes.
         </p>
       </div>
+
+      <PropertySwitcher all={all} currentId={current.id} href={(id) => `/proprio/maison?logement=${id}`} />
+      {sections.length === 0 && (
+        <CopyFromProperty what="maison" to={current.id} others={all.filter((p) => p.id !== current.id)} />
+      )}
 
       {sections.map((s) => (
         <form key={s.id} action={saveSection} className={`${card} space-y-2`}>
@@ -38,6 +49,7 @@ export default async function MaisonPage() {
       ))}
 
       <form action={saveSection} className={`${card} space-y-2 border-dashed`}>
+        <input type="hidden" name="propertyId" value={current.id} />
         <h2 className="font-medium">Nouvelle section</h2>
         <div className="flex gap-2">
           <input name="icon" placeholder="🔑" className={`${input} w-16 text-center`} />

@@ -39,7 +39,7 @@ export default async function GuestPage({ params }: PageProps<"/s/[token]">) {
     );
   }
 
-  const { sections, items, checks, submission, messages } = await getGuestData(reservation.id);
+  const { sections, items, checks, submission, messages, photos } = await getGuestData(reservation);
 
   return (
     <Shell>
@@ -81,11 +81,12 @@ export default async function GuestPage({ params }: PageProps<"/s/[token]">) {
       <section id="etat-des-lieux" className="mt-12 scroll-mt-16 space-y-4">
         <h2 className="text-xl font-semibold">État des lieux d&apos;entrée</h2>
         <p className="text-stone-600">
-          Vérifiez ce qui se trouve dans la maison à votre arrivée. Signalez ce qui manque ou est abîmé : cela vous
+          Vérifiez ce qui se trouve dans la maison à votre arrivée. Signalez ce qui manque ou est abîmé, avec une photo si possible : cela vous
           protège en fin de séjour.
         </p>
         <InventoryChecklist
-          token={token}
+          target={{ kind: "entree", token }}
+          photos={photos}
           items={items.map(({ id, category, name, expectedQty }) => ({ id, category, name, expectedQty }))}
           initialChecks={checks.map(({ itemId, status, qty, comment }) => ({ itemId, status, qty, comment }))}
           locked={Boolean(submission)}

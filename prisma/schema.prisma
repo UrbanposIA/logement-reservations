@@ -31,6 +31,11 @@ model User {
   active       Boolean   @default(true)
   createdAt    DateTime  @default(now())
   sessions     Session[]
+
+  // Partie client : états des lieux de sortie faits par cette personne
+  exitChecks      ExitCheck[]
+  exitSubmissions ExitSubmission[]
+  photos          InspectionPhoto[]
 }
 
 model Session {
@@ -78,6 +83,9 @@ model Reservation {
   inventoryChecks     InventoryCheck[]
   inventorySubmission InventorySubmission?
   guestMessages       GuestMessage[]
+  exitChecks          ExitCheck[]
+  exitSubmission      ExitSubmission?
+  inspectionPhotos    InspectionPhoto[]
 
   @@index([propertyId, checkIn, checkOut])
   @@index([clientId])
@@ -101,15 +109,17 @@ model HouseInfoSection {
 // Un élément de l'inventaire (état des lieux d'entrée).
 // On n'efface pas un élément déjà contrôlé : on passe active à false.
 model InventoryItem {
-  id          Int              @id @default(autoincrement())
+  id          Int               @id @default(autoincrement())
   propertyId  Int
-  property    Property         @relation(fields: [propertyId], references: [id], onDelete: Cascade)
+  property    Property          @relation(fields: [propertyId], references: [id], onDelete: Cascade)
   category    String // "Vaisselle", "Ustensiles", "Linge"...
   name        String
-  expectedQty Int              @default(1)
-  order       Int              @default(0)
-  active      Boolean          @default(true)
+  expectedQty Int               @default(1)
+  order       Int               @default(0)
+  active      Boolean           @default(true)
   checks      InventoryCheck[]
+  exitChecks  ExitCheck[]
+  photos      InspectionPhoto[]
 }
 
 // Ce que le client a constaté pour un élément, pendant son état des lieux.
@@ -148,4 +158,49 @@ model GuestMessage {
   createdAt     DateTime    @default(now())
 
   @@index([reservationId, createdAt])
+}
+
+// État des lieux de sortie : ce que la personne du ménage constate pour un élément.
+model ExitCheck {
+  id            Int           @id @default(autoincrement())
+  reservationId Int
+  reservation   Reservation   @relation(fields: [reservationId], references: [id], onDelete: Cascade)
+  itemId        Int
+  item          InventoryItem @relation(fields: [itemId], references: [id], onDelete: Cascade)
+  userId        Int?
+  user          User?         @relation(fields: [userId], references: [id], onDelete: SetNull)
+  status        String // "ok" | "manquant" | "abime"
+  qty           Int?
+  comment       String?
+  updatedAt     DateTime      @updatedAt
+
+  @@unique([reservationId, itemId])
+}
+
+// Validation de l'état des lieux de sortie (verrouille la saisie).
+model ExitSubmission {
+  id             Int         @id @default(autoincrement())
+  reservationId  Int         @unique
+  reservation    Reservation @relation(fields: [reservationId], references: [id], onDelete: Cascade)
+  userId         Int?
+  user           User?       @relation(fields: [userId], references: [id], onDelete: SetNull)
+  generalComment String?
+  submittedAt    DateTime    @default(now())
+}
+
+// Photo d'un état des lieux, d'entrée (client) ou de sortie (ménage).
+// itemId vide = photo générale. key = clé renvoyée par lib/storage.ts.
+model InspectionPhoto {
+  id            Int            @id @default(autoincrement())
+  reservationId Int
+  reservation   Reservation    @relation(fields: [reservationId], references: [id], onDelete: Cascade)
+  phase         String // "entree" | "sortie"
+  itemId        Int?
+  item          InventoryItem? @relation(fields: [itemId], references: [id], onDelete: SetNull)
+  userId        Int? // vide pour une photo du client
+  user          User?          @relation(fields: [userId], references: [id], onDelete: SetNull)
+  key           String
+  createdAt     DateTime       @default(now())
+
+  @@index([reservationId, phase])
 }
