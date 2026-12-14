@@ -60,4 +60,7 @@ npm run dev                 # http://localhost:3000
    puis `npm run create-user -- …` et, si voulu, `node prisma/guest-seed.mjs`.
 4. Vercel → Settings → Deployment Protection : laisser la protection sur les URL de prévisualisation.
 
+Sécurité Supabase : RLS activé sur toutes les tables sans aucune règle, donc rien n'est lisible avec la clé publique ;
+l'appli passe par Prisma (rôle postgres) et la clé service_role, côté serveur uniquement.
+
 Les photos sont compressées dans le navigateur avant envoi (Vercel limite une requête à 4,5 Mo).
