@@ -1,0 +1,129 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+// ---------- Espace propriétaire ----------
+
+model Owner {
+  id           Int       @id @default(autoincrement())
+  email        String    @unique
+  passwordHash String
+  createdAt    DateTime  @default(now())
+  sessions     Session[]
+}
+
+model Session {
+  id        String   @id // token aléatoire (cookie)
+  ownerId   Int
+  owner     Owner    @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+  expiresAt DateTime
+  createdAt DateTime @default(now())
+
+  @@index([ownerId])
+}
+
+model Client {
+  id           Int           @id @default(autoincrement())
+  firstName    String        @default("")
+  lastName     String
+  email        String        @default("")
+  phone        String        @default("")
+  address      String        @default("")
+  language     String        @default("fr")
+  notes        String        @default("")
+  createdAt    DateTime      @default(now())
+  updatedAt    DateTime      @updatedAt
+  reservations Reservation[]
+}
+
+model Reservation {
+  id          Int      @id @default(autoincrement())
+  clientId    Int
+  client      Client   @relation(fields: [clientId], references: [id], onDelete: Restrict)
+  checkIn     DateTime // jour d'arrivée, minuit UTC
+  checkOut    DateTime // jour de départ, minuit UTC
+  adults      Int      @default(1)
+  children    Int      @default(0)
+  status      String   @default("confirmee") // confirmee | option | annulee
+  price       String   @default("")
+  notes       String   @default("")
+  accessToken String   @unique // lien client /s/[token]
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  // Partie client
+  inventoryChecks     InventoryCheck[]
+  inventorySubmission InventorySubmission?
+  guestMessages       GuestMessage[]
+
+  @@index([checkIn, checkOut])
+  @@index([clientId])
+}
+
+// ---------- Partie client ----------
+
+// Une section de la page "Infos maison" (Arrivée, Piscine, Cuisine, Départ...).
+// body : texte simple ; une ligne qui commence par "- " devient une puce.
+model HouseInfoSection {
+  id        Int      @id @default(autoincrement())
+  title     String
+  icon      String? // emoji facultatif
+  body      String
+  order     Int      @default(0)
+  updatedAt DateTime @updatedAt
+}
+
+// Un élément de l'inventaire (état des lieux d'entrée).
+// On n'efface pas un élément déjà contrôlé : on passe active à false.
+model InventoryItem {
+  id          Int              @id @default(autoincrement())
+  category    String // "Vaisselle", "Ustensiles", "Linge"...
+  name        String
+  expectedQty Int              @default(1)
+  order       Int              @default(0)
+  active      Boolean          @default(true)
+  checks      InventoryCheck[]
+}
+
+// Ce que le client a constaté pour un élément, pendant son état des lieux.
+model InventoryCheck {
+  id            Int           @id @default(autoincrement())
+  reservationId Int
+  reservation   Reservation   @relation(fields: [reservationId], references: [id], onDelete: Cascade)
+  itemId        Int
+  item          InventoryItem @relation(fields: [itemId], references: [id], onDelete: Cascade)
+  status        String // "ok" | "manquant" | "abime"
+  qty           Int? // quantité constatée si différente
+  comment       String?
+  updatedAt     DateTime      @updatedAt
+
+  @@unique([reservationId, itemId])
+}
+
+// Validation finale de l'état des lieux par le client (verrouille la saisie).
+model InventorySubmission {
+  id             Int         @id @default(autoincrement())
+  reservationId  Int         @unique
+  reservation    Reservation @relation(fields: [reservationId], references: [id], onDelete: Cascade)
+  signatureName  String
+  generalComment String?
+  submittedAt    DateTime    @default(now())
+}
+
+// Question ou demande du client, et réponses du propriétaire.
+model GuestMessage {
+  id            Int         @id @default(autoincrement())
+  reservationId Int
+  reservation   Reservation @relation(fields: [reservationId], references: [id], onDelete: Cascade)
+  body          String
+  fromOwner     Boolean     @default(false)
+  readAt        DateTime? // lu par le destinataire
+  createdAt     DateTime    @default(now())
+
+  @@index([reservationId, createdAt])
+}

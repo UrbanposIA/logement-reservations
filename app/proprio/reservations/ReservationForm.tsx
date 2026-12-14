@@ -1,0 +1,107 @@
+"use client";
+
+import Link from "next/link";
+import { useActionState, useState } from "react";
+import { saveReservation, type FormState } from "../actions";
+import ClientFields from "../ClientFields";
+
+type ClientOption = { id: number; label: string };
+
+export default function ReservationForm({
+  clients,
+  initial,
+}: {
+  clients: ClientOption[];
+  initial: Record<string, string>;
+}) {
+  const [state, action, pending] = useActionState<FormState, FormData>(saveReservation, {});
+  const v = state.values ?? initial;
+  const [mode, setMode] = useState<"existant" | "nouveau">(
+    (v.clientMode as "existant" | "nouveau") ?? (clients.length === 0 ? "nouveau" : "existant"),
+  );
+  const [checkIn, setCheckIn] = useState(v.checkIn ?? "");
+
+  return (
+    <form key={state.n ?? 0} action={action} className="space-y-6">
+      {initial.id && <input type="hidden" name="id" value={initial.id} />}
+      <input type="hidden" name="clientMode" value={mode} />
+
+      <section className="card space-y-4">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h2 className="font-semibold">Client</h2>
+          <div className="inline-flex rounded-lg border border-stone-300 p-0.5 text-sm">
+            {(["existant", "nouveau"] as const).map((m) => (
+              <button
+                key={m}
+                type="button"
+                onClick={() => setMode(m)}
+                disabled={m === "existant" && clients.length === 0}
+                className={`rounded-md px-3 py-1 ${mode === m ? "bg-teal-700 text-white" : "text-stone-600"} disabled:opacity-40`}
+              >
+                {m === "existant" ? "Client existant" : "Nouveau client"}
+              </button>
+            ))}
+          </div>
+        </div>
+        {mode === "existant" ? (
+          <div>
+            <label className="label" htmlFor="clientId">Fiche client</label>
+            <select id="clientId" name="clientId" defaultValue={v.clientId ?? ""} className="input" required>
+              <option value="" disabled>Choisir un client…</option>
+              {clients.map((c) => <option key={c.id} value={c.id}>{c.label}</option>)}
+            </select>
+          </div>
+        ) : (
+          <>
+            <p className="text-sm text-stone-500">Une fiche client sera créée et pourra être réutilisée pour ses prochains séjours.</p>
+            <ClientFields prefix="client_" v={v} />
+          </>
+        )}
+      </section>
+
+      <section className="card space-y-4">
+        <h2 className="font-semibold">Séjour</h2>
+        <div className="grid gap-4 sm:grid-cols-2">
+          <div>
+            <label className="label" htmlFor="checkIn">Arrivée *</label>
+            <input id="checkIn" name="checkIn" type="date" required value={checkIn} onChange={(e) => setCheckIn(e.target.value)} className="input" />
+          </div>
+          <div>
+            <label className="label" htmlFor="checkOut">Départ *</label>
+            <input id="checkOut" name="checkOut" type="date" required min={checkIn || undefined} defaultValue={v.checkOut} className="input" />
+          </div>
+          <div>
+            <label className="label" htmlFor="adults">Adultes</label>
+            <input id="adults" name="adults" type="number" min={0} max={50} defaultValue={v.adults ?? "2"} className="input" />
+          </div>
+          <div>
+            <label className="label" htmlFor="children">Enfants</label>
+            <input id="children" name="children" type="number" min={0} max={50} defaultValue={v.children ?? "0"} className="input" />
+          </div>
+          <div>
+            <label className="label" htmlFor="status">Statut</label>
+            <select id="status" name="status" defaultValue={v.status ?? "confirmee"} className="input">
+              <option value="confirmee">Confirmée</option>
+              <option value="option">Option (pas encore confirmée)</option>
+              <option value="annulee">Annulée</option>
+            </select>
+          </div>
+          <div>
+            <label className="label" htmlFor="price">Prix convenu</label>
+            <input id="price" name="price" defaultValue={v.price} placeholder="ex. 1 250 €" className="input" />
+          </div>
+          <div className="sm:col-span-2">
+            <label className="label" htmlFor="notes">Notes privées</label>
+            <textarea id="notes" name="notes" rows={3} defaultValue={v.notes} className="input" placeholder="Acompte reçu, heure d'arrivée prévue… (jamais visible par le client)" />
+          </div>
+        </div>
+      </section>
+
+      {state.error && <p className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">{state.error}</p>}
+      <div className="flex gap-3">
+        <button disabled={pending} className="btn-primary">{pending ? "Enregistrement…" : initial.id ? "Enregistrer" : "Créer la réservation"}</button>
+        <Link href={initial.id ? `/proprio/reservations/${initial.id}` : "/proprio"} className="btn-secondary">Annuler</Link>
+      </div>
+    </form>
+  );
+}

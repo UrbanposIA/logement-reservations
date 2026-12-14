@@ -1,0 +1,148 @@
+"use server";
+
+import { redirect } from "next/navigation";
+import { revalidatePath } from "next/cache";
+import { prisma } from "@/lib/db";
+import { requireOwner } from "@/lib/auth";
+import { newToken } from "@/lib/token";
+import { formatDayShort, parseDay } from "@/lib/dates";
+
+// `n` change à chaque réponse : sert de clé pour remonter le formulaire avec les valeurs saisies.
+export type FormState = { error?: string; values?: Record<string, string>; n?: number };
+
+const str = (fd: FormData, k: string, max = 2000) => String(fd.get(k) ?? "").trim().slice(0, max);
+const int = (fd: FormData, k: string, def: number) => {
+  const n = Number.parseInt(String(fd.get(k) ?? ""), 10);
+  return Number.isFinite(n) && n >= 0 && n < 100 ? n : def;
+};
+const values = (fd: FormData) =>
+  Object.fromEntries([...fd.entries()].filter(([k, v]) => !k.startsWith("$") && typeof v === "string")) as Record<string, string>;
+
+const STATUSES = ["confirmee", "option", "annulee"];
+
+function clientData(fd: FormData, prefix = "") {
+  return {
+    firstName: str(fd, prefix + "firstName", 100),
+    lastName: str(fd, prefix + "lastName", 100),
+    email: str(fd, prefix + "email", 200).toLowerCase(),
+    phone: str(fd, prefix + "phone", 50),
+    address: str(fd, prefix + "address", 500),
+    language: str(fd, prefix + "language", 10) || "fr",
+    notes: str(fd, prefix + "notes", 5000),
+  };
+}
+
+function checkClient(c: ReturnType<typeof clientData>): string | null {
+  if (!c.lastName) return "Le nom du client est obligatoire.";
+  if (c.email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(c.email)) return "L'adresse e-mail du client n'est pas valide.";
+  return null;
+}
+
+// ---------------- Clients ----------------
+
+export async function saveClient(_prev: FormState, fd: FormData): Promise<FormState> {
+  await requireOwner();
+  const id = Number(fd.get("id")) || null;
+  const data = clientData(fd);
+  const err = checkClient(data);
+  if (err) return { error: err, values: values(fd), n: Date.now() };
+
+  const client = id
+    ? await prisma.client.update({ where: { id }, data })
+    : await prisma.client.create({ data });
+  revalidatePath("/proprio", "layout");
+  redirect(`/proprio/clients/${client.id}`);
+}
+
+export async function deleteClient(id: number) {
+  await requireOwner();
+  const count = await prisma.reservation.count({ where: { clientId: id } });
+  if (count > 0) redirect(`/proprio/clients/${id}?erreur=reservations`);
+  await prisma.client.delete({ where: { id } });
+  revalidatePath("/proprio", "layout");
+  redirect("/proprio/clients");
+}
+
+// ---------------- Réservations ----------------
+
+export async function saveReservation(_prev: FormState, fd: FormData): Promise<FormState> {
+  await requireOwner();
+  const fail = (error: string): FormState => ({ error, values: values(fd), n: Date.now() });
+
+  const id = Number(fd.get("id")) || null;
+  const checkIn = parseDay(str(fd, "checkIn", 10));
+  const checkOut = parseDay(str(fd, "checkOut", 10));
+  if (!checkIn || !checkOut) return fail("Indiquez les dates d'arrivée et de départ.");
+  if (checkOut <= checkIn) return fail("Le départ doit être après l'arrivée.");
+
+  const status = STATUSES.includes(str(fd, "status")) ? str(fd, "status") : "confirmee";
+  const adults = int(fd, "adults", 1);
+  const children = int(fd, "children", 0);
+  if (adults + children < 1) return fail("Indiquez au moins une personne.");
+
+  // Chevauchement avec une autre réservation non annulée
+  // (le jour de départ de l'une peut être le jour d'arrivée de l'autre).
+  if (status !== "annulee") {
+    const clash = await prisma.reservation.findFirst({
+      where: {
+        status: { not: "annulee" },
+        checkIn: { lt: checkOut },
+        checkOut: { gt: checkIn },
+        ...(id ? { id: { not: id } } : {}),
+      },
+      include: { client: true },
+    });
+    if (clash) {
+      const who = [clash.client.firstName, clash.client.lastName].filter(Boolean).join(" ");
+      return fail(
+        `Ces dates chevauchent la réservation de ${who} (${formatDayShort(clash.checkIn)} → ${formatDayShort(clash.checkOut)}).`,
+      );
+    }
+  }
+
+  // Client : existant ou nouveau
+  let clientId: number;
+  if (str(fd, "clientMode") === "nouveau") {
+    const c = clientData(fd, "client_");
+    const err = checkClient(c);
+    if (err) return fail(err);
+    clientId = (await prisma.client.create({ data: c })).id;
+  } else {
+    clientId = Number(fd.get("clientId"));
+    if (!clientId || !(await prisma.client.findUnique({ where: { id: clientId } }))) {
+      return fail("Choisissez un client, ou créez-en un nouveau.");
+    }
+  }
+
+  const data = {
+    clientId,
+    checkIn,
+    checkOut,
+    adults,
+    children,
+    status,
+    price: str(fd, "price", 50),
+    notes: str(fd, "notes", 5000),
+  };
+  const r = id
+    ? await prisma.reservation.update({ where: { id }, data })
+    : await prisma.reservation.create({ data: { ...data, accessToken: newToken() } });
+
+  revalidatePath("/proprio", "layout");
+  redirect(`/proprio/reservations/${r.id}`);
+}
+
+export async function deleteReservation(id: number) {
+  await requireOwner();
+  await prisma.reservation.delete({ where: { id } });
+  revalidatePath("/proprio", "layout");
+  redirect("/proprio");
+}
+
+/** Invalide l'ancien lien client et en crée un nouveau. */
+export async function regenerateAccessToken(id: number) {
+  await requireOwner();
+  await prisma.reservation.update({ where: { id }, data: { accessToken: newToken() } });
+  revalidatePath(`/proprio/reservations/${id}`);
+  redirect(`/proprio/reservations/${id}?lien=nouveau`);
+}

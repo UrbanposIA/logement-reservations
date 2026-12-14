@@ -1,36 +1,53 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# Webapp de réservation et d'état des lieux (privée)
 
-## Getting Started
+Espace propriétaire (calendrier, réservations, fiches clients) et page client temporaire
+(infos maison, état des lieux d'entrée, questions au propriétaire).
 
-First, run the development server:
+Stack : Next.js 16 (App Router) · Prisma 6 · SQLite · Tailwind 4.
+
+## Démarrer en local
 
 ```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
+cp .env.example .env
+npm install                 # lance aussi prisma generate
+npx prisma db push          # crée la base SQLite
+node prisma/guest-seed.mjs  # facultatif : infos maison et inventaire de départ, à compléter
+npm run create-owner -- vous@exemple.be "un mot de passe d'au moins 12 caractères"
+npm run dev                 # http://localhost:3000
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+`npm run create-owner` sert aussi à changer le mot de passe (et ferme les sessions ouvertes).
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+## Pages
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+| Chemin | Rôle |
+| --- | --- |
+| `/connexion` | Connexion du propriétaire |
+| `/proprio` | Calendrier du mois, séjours à venir, « + » sur un jour libre pour réserver |
+| `/proprio/reservations` | Liste à venir / passées, création, fiche, modification, suppression |
+| `/proprio/clients` | Fiches clients réutilisables (recherche, historique des séjours) |
+| `/proprio/maison`, `/proprio/inventaire`, `/proprio/messages` | Contenu de la page client et messages |
+| `/s/<jeton>` | Page du client, sans compte, via le lien de sa réservation |
 
-## Learn More
+## Discrétion
 
-To learn more about Next.js, take a look at the following resources:
+- `robots.txt` interdit tout, en-tête `X-Robots-Tag: noindex, nofollow…` sur chaque réponse, balise `meta robots` noindex.
+- `Referrer-Policy: no-referrer` pour que le jeton du lien client ne fuie pas vers d'autres sites.
+- Aucune page publique : `/` renvoie vers l'espace propriétaire, qui exige une connexion.
+- Lien client : jeton aléatoire de 32 octets, régénérable depuis la fiche réservation (l'ancien cesse de marcher).
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+## Règles et hypothèses (à confirmer)
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+- Un seul compte propriétaire, créé en ligne de commande (pas d'inscription publique).
+- Lien client actif de 2 jours avant l'arrivée à 1 jour après le départ, jamais si la réservation est annulée (`lib/access.ts`).
+- Deux réservations non annulées ne peuvent pas se chevaucher ; le jour de départ de l'une peut être le jour d'arrivée de l'autre.
+- Statuts : confirmée, option, annulée. Les annulées n'apparaissent pas dans le calendrier.
+- Une fiche client avec des réservations ne peut pas être supprimée.
+- Session propriétaire : 30 jours. 5 essais de connexion ratés bloquent 15 minutes (en mémoire du processus).
 
-## Deploy on Vercel
+## Mise en ligne
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
-
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+Il faut un hébergement Node.js (≥ 20) avec un disque persistant pour le fichier SQLite :
+`npm ci && npx prisma db push && npm run build && npm start`.
+Définir `DATABASE_URL` (chemin absolu conseillé, hors du dossier déployé) et `APP_URL`.
+Sauvegarder régulièrement le fichier `.db`.
