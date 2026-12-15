@@ -5,6 +5,7 @@ import { addDays, formatDayShort, formatMonth, nights, parseDay, toDayString, to
 import { clientName, guests, STATUS_STYLE } from "@/lib/format";
 import { resolveProperty } from "@/lib/properties";
 import PropertySwitcher from "./PropertySwitcher";
+import { MonthArrow, SwipeMonths } from "./MonthNav";
 
 export const metadata = { title: "Calendrier" };
 
@@ -58,18 +59,19 @@ export default async function CalendarPage({ searchParams }: { searchParams: Pro
     <div className="grid gap-6 lg:grid-cols-[1fr_280px]">
       <section className="card p-0">
         <div className="flex items-center justify-between gap-2 border-b border-stone-200 px-4 py-3">
-          <Link href={`/proprio?mois=${prev}${lg}`} className="btn-secondary px-3" aria-label="Mois précédent">←</Link>
+          <MonthArrow href={`/proprio?mois=${prev}${lg}`} dir="prev" />
           <div className="text-center">
             <h1 className="text-lg font-semibold capitalize">{formatMonth(monthStart)}</h1>
             <Link href="/proprio" className="text-xs text-teal-700 hover:underline">Aujourd&apos;hui</Link>
           </div>
-          <Link href={`/proprio?mois=${next}${lg}`} className="btn-secondary px-3" aria-label="Mois suivant">→</Link>
+          <MonthArrow href={`/proprio?mois=${next}${lg}`} dir="next" />
         </div>
 
         <div className="grid grid-cols-7 border-b border-stone-200 text-center text-xs font-medium text-stone-500">
           {WEEKDAYS.map((d) => <div key={d} className="py-2">{d}</div>)}
         </div>
 
+        <SwipeMonths prevHref={`/proprio?mois=${prev}${lg}`} nextHref={`/proprio?mois=${next}${lg}`}>
         <div className="grid grid-cols-7">
           {days.map((day, i) => {
             const ds = toDayString(day);
@@ -128,6 +130,7 @@ export default async function CalendarPage({ searchParams }: { searchParams: Pro
             );
           })}
         </div>
+        </SwipeMonths>
         <div className="flex flex-wrap gap-4 px-4 py-3 text-xs text-stone-500">
           <span className="flex items-center gap-1"><span className="h-3 w-3 rounded bg-teal-600" /> Confirmée</span>
           <span className="flex items-center gap-1"><span className="h-3 w-3 rounded bg-amber-300" /> Option</span>
