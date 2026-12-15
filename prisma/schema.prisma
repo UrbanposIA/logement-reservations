@@ -21,6 +21,19 @@ model Property {
   reservations      Reservation[]
   houseInfoSections HouseInfoSection[]
   inventoryItems    InventoryItem[]
+  inventoryFamilies InventoryCategory[]
+}
+
+// Famille de l'inventaire (Vaisselle, Électroménager…), avec son ordre d'affichage.
+// Le nom est recopié dans InventoryItem.category, que lisent les pages d'état des lieux.
+model InventoryCategory {
+  id         Int      @id @default(autoincrement())
+  propertyId Int
+  property   Property @relation(fields: [propertyId], references: [id], onDelete: Cascade)
+  name       String
+  order      Int      @default(0)
+
+  @@unique([propertyId, name])
 }
 
 // Comptes avec connexion : propriétaire ou femme de ménage.

@@ -7,10 +7,17 @@ export async function getHouseInfo(propertyId: number) {
 }
 
 export async function getActiveInventory(propertyId: number) {
-  return prisma.inventoryItem.findMany({
-    where: { propertyId, active: true },
-    orderBy: [{ category: "asc" }, { order: "asc" }, { id: "asc" }],
-  });
+  const [items, families] = await Promise.all([
+    prisma.inventoryItem.findMany({
+      where: { propertyId, active: true },
+      orderBy: [{ category: "asc" }, { order: "asc" }, { id: "asc" }],
+    }),
+    prisma.inventoryCategory.findMany({ where: { propertyId }, select: { name: true, order: true } }),
+  ]);
+  // Familles dans l'ordre choisi par le propriétaire (sinon ordre alphabétique).
+  const rank = new Map(families.map((f) => [f.name, f.order]));
+  const r = (c: string) => rank.get(c) ?? Number.MAX_SAFE_INTEGER;
+  return items.sort((a, b) => r(a.category) - r(b.category) || a.category.localeCompare(b.category) || a.order - b.order || a.id - b.id);
 }
 
 /** Regroupe une liste par catégorie en gardant l'ordre d'apparition. */
