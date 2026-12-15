@@ -5,6 +5,7 @@ import { revalidatePath } from "next/cache";
 import { prisma } from "@/lib/db";
 import { hashPassword, requireOwner } from "@/lib/auth";
 import { newToken } from "@/lib/token";
+import { deletePhoto } from "@/lib/storage";
 import { formatDayShort, parseDay } from "@/lib/dates";
 
 // `n` change à chaque réponse : sert de clé pour remonter le formulaire avec les valeurs saisies.
@@ -138,7 +139,10 @@ export async function saveReservation(_prev: FormState, fd: FormData): Promise<F
 
 export async function deleteReservation(id: number) {
   await requireOwner();
+  // Les photos des états des lieux sont aussi effacées du stockage.
+  const photos = await prisma.inspectionPhoto.findMany({ where: { reservationId: id }, select: { key: true } });
   await prisma.reservation.delete({ where: { id } });
+  await Promise.all(photos.map((p) => deletePhoto(p.key).catch(() => {})));
   revalidatePath("/proprio", "layout");
   redirect("/proprio");
 }
