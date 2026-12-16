@@ -82,6 +82,26 @@ export async function photoUrls(keys: string[]): Promise<Map<string, string>> {
   return out;
 }
 
+/** Contenu d'une photo (pour l'intégrer dans un PDF). null si illisible. */
+export async function readPhoto(key: string): Promise<{ bytes: Uint8Array; type: string } | null> {
+  const ext = key.split(".").pop()?.toLowerCase() ?? "";
+  const type = Object.entries(TYPES).find(([, e]) => e === ext)?.[0] ?? "";
+  const client = sb();
+  try {
+    if (client) {
+      const { data, error } = await client.storage.from(BUCKET).download(key);
+      if (error || !data) return null;
+      return { bytes: new Uint8Array(await data.arrayBuffer()), type: data.type || type };
+    }
+    const { readFile } = await import("fs/promises");
+    const file = path.join(/*turbopackIgnore: true*/ uploadDir(), key);
+    if (!file.startsWith(uploadDir() + path.sep)) return null;
+    return { bytes: new Uint8Array(await readFile(/*turbopackIgnore: true*/ file)), type };
+  } catch {
+    return null;
+  }
+}
+
 /** Supprime une photo (ignore une photo déjà absente). */
 export async function deletePhoto(key: string): Promise<void> {
   const client = sb();

@@ -141,9 +141,16 @@ export async function saveReservation(_prev: FormState, fd: FormData): Promise<F
 export async function deleteReservation(id: number) {
   await requireOwner();
   // Les photos des états des lieux sont aussi effacées du stockage.
-  const photos = await prisma.inspectionPhoto.findMany({ where: { reservationId: id }, select: { key: true } });
+  const [photos, entry, exit] = await Promise.all([
+    prisma.inspectionPhoto.findMany({ where: { reservationId: id }, select: { key: true } }),
+    prisma.inventorySubmission.findUnique({ where: { reservationId: id }, select: { signatureKey: true } }),
+    prisma.exitSubmission.findUnique({ where: { reservationId: id }, select: { signatureKey: true, ownerSignatureKey: true } }),
+  ]);
+  const keys = [...photos.map((p) => p.key), entry?.signatureKey, exit?.signatureKey, exit?.ownerSignatureKey].filter(
+    (k): k is string => Boolean(k),
+  );
   await prisma.reservation.delete({ where: { id } });
-  await Promise.all(photos.map((p) => deletePhoto(p.key).catch(() => {})));
+  await Promise.all(keys.map((k) => deletePhoto(k).catch(() => {})));
   revalidatePath("/proprio", "layout");
   redirect("/proprio");
 }

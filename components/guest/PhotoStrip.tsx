@@ -3,7 +3,7 @@
 import { useRef, useState } from "react";
 import { compressImage } from "@/components/guest/compressImage";
 
-export type Photo = { id: number; itemId: number | null; url: string };
+export type Photo = { id: number; itemId: number | null; anomalyId?: number | null; url: string };
 
 const LIMIT = 4.4 * 1024 * 1024;
 

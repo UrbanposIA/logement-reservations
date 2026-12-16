@@ -53,7 +53,15 @@ export default async function ExitInspectionPage({ params }: PageProps<"/menage/
     );
   }
 
-  const [items, photos] = await Promise.all([getActiveInventory(r.propertyId).then(withItemPhotos), getPhotos(r.id, "sortie")]);
+  const [items, photos, problems] = await Promise.all([
+    getActiveInventory(r.propertyId).then(withItemPhotos),
+    getPhotos(r.id, "sortie"),
+    prisma.anomaly.findMany({
+      where: { reservationId: r.id, phase: "sortie", kind: "autre" },
+      select: { id: true, title: true, comment: true },
+      orderBy: { id: "asc" },
+    }),
+  ]);
   const entryHints = Object.fromEntries(
     r.inventoryChecks.map((c) => [c.itemId, { status: c.status, comment: c.comment }]),
   );
@@ -85,6 +93,8 @@ export default async function ExitInspectionPage({ params }: PageProps<"/menage/
         photos={photos}
         locked={Boolean(r.exitSubmission)}
         entryHints={entryHints}
+        problems={problems}
+        defaultSignatureName={user.name}
       />
     </div>
   );

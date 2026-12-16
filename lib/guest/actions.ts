@@ -6,6 +6,7 @@
 import { revalidatePath } from "next/cache";
 import { prisma } from "@/lib/db";
 import { findReservationByToken } from "@/lib/access";
+import { saveSignature, signatureError } from "@/lib/signature";
 import {
   addPhotoFor,
   markCategoryOkFor,
@@ -47,22 +48,34 @@ export async function deleteEntryPhoto(token: string, photoId: number): Promise<
 
 export async function submitInventory(
   token: string,
-  input: { signatureName: string; generalComment?: string },
+  input: { signatureName: string; signature: string; generalComment?: string },
 ): Promise<Result> {
   const r = await openReservation(token);
   if (!r) return CLOSED;
 
   const signatureName = input.signatureName.trim().slice(0, 120);
   if (signatureName.length < 2) return { ok: false, error: "Indiquez votre nom pour valider." };
+  const sigErr = signatureError(input.signature);
+  if (sigErr) return { ok: false, error: sigErr };
 
   const left = await remainingCount("entree", r);
   if (left > 0) return { ok: false, error: `Il reste ${left} élément(s) à vérifier.` };
+  if (await prisma.inventorySubmission.findUnique({ where: { reservationId: r.id }, select: { id: true } })) {
+    return { ok: false, error: "L'état des lieux a déjà été validé." };
+  }
 
+  let signatureKey: string;
+  try {
+    signatureKey = await saveSignature(input.signature, `reservations/${r.id}/signatures`);
+  } catch (e) {
+    return { ok: false, error: e instanceof Error ? e.message : "Signature impossible à enregistrer." };
+  }
   try {
     await prisma.inventorySubmission.create({
       data: {
         reservationId: r.id,
         signatureName,
+        signatureKey,
         generalComment: (input.generalComment ?? "").trim().slice(0, 2000) || null,
       },
     });
