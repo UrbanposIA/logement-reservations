@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { prisma } from "@/lib/db";
-import { requireCleaner } from "@/lib/auth";
+import { requirePermission } from "@/lib/settings";
 import { formatDayLong } from "@/lib/dates";
 import { getActiveInventory, getPhotos, withItemPhotos } from "@/lib/guest/data";
 import { exitOpensAt } from "@/lib/guest/exit-rules";
@@ -12,7 +12,7 @@ export const metadata = { title: "État des lieux de sortie" };
 
 // État des lieux de sortie, fait par la personne du ménage après le départ des clients.
 export default async function ExitInspectionPage({ params }: PageProps<"/menage/sorties/[reservationId]">) {
-  const user = await requireCleaner();
+  const user = await requirePermission("sorties");
   const id = Number((await params).reservationId);
   if (!Number.isInteger(id)) notFound();
 

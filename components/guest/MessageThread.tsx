@@ -5,8 +5,21 @@ import { btn, btnGhost, input } from "@/components/guest/ui";
 type Msg = { id: number; body: string; fromOwner: boolean; createdAt: Date; readAt: Date | null };
 
 /** Fil de discussion avec un client, vu par le propriétaire, avec formulaire de réponse. */
-export function MessageThread({ reservationId, messages }: { reservationId: number; messages: Msg[] }) {
-  const unread = messages.some((m) => !m.fromOwner && !m.readAt);
+export function MessageThread({
+  reservationId,
+  messages,
+  reply = replyToGuest,
+  canMarkRead = true,
+  ownerLabel = "Vous",
+}: {
+  reservationId: number;
+  messages: Msg[];
+  /** Action de réponse (par défaut celle du propriétaire). */
+  reply?: (fd: FormData) => Promise<void>;
+  canMarkRead?: boolean;
+  ownerLabel?: string;
+}) {
+  const unread = canMarkRead && messages.some((m) => !m.fromOwner && !m.readAt);
   return (
     <div className="space-y-3">
       {messages.length === 0 && <p className="text-sm text-stone-500">Aucun message pour ce séjour.</p>}
@@ -20,14 +33,14 @@ export function MessageThread({ reservationId, messages }: { reservationId: numb
             >
               <p className="whitespace-pre-line">{m.body}</p>
               <p className={`mt-1 text-[11px] ${m.fromOwner ? "text-stone-300" : "text-stone-500"}`}>
-                {m.fromOwner ? "Vous" : "Client"} · {formatDateTime(m.createdAt)}
+                {m.fromOwner ? ownerLabel : "Client"} · {formatDateTime(m.createdAt)}
                 {m.fromOwner && m.readAt ? " · lu" : ""}
               </p>
             </div>
           </li>
         ))}
       </ul>
-      <form action={replyToGuest} className="space-y-2">
+      <form action={reply} className="space-y-2">
         <input type="hidden" name="reservationId" value={reservationId} />
         <textarea name="body" rows={2} required placeholder="Votre réponse" className={input} />
         <div className="flex justify-end gap-2">

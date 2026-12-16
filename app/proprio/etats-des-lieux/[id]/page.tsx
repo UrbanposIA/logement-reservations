@@ -99,11 +99,15 @@ export default async function InspectionDetailPage({ params, searchParams }: Pag
           <a href={`/proprio/etats-des-lieux/${r.id}/pdf`} className="btn-secondary px-3 py-1.5">
             PDF
           </a>
-          {guestOpen && (
-            <a href={`/s/${r.accessToken}`} target="_blank" rel="noreferrer" className="btn-secondary px-3 py-1.5">
-              Vue client ↗
-            </a>
-          )}
+          <a
+            href={`/s/${r.accessToken}`}
+            target="_blank"
+            rel="noreferrer"
+            className="btn-secondary px-3 py-1.5"
+            title={guestOpen ? "Page du client" : "Aperçu : le lien n'est pas ouvert au client en ce moment"}
+          >
+            {guestOpen ? "Vue client ↗" : "Aperçu client ↗"}
+          </a>
           {exitOpen && !r.exitSubmission && (
             <Link href={`/menage/sorties/${r.id}`} className="btn-primary px-3 py-1.5">
               Faire la sortie

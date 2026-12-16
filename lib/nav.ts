@@ -1,4 +1,5 @@
 import type { NavLink } from "@/components/AppShell";
+import type { CleanerPermission } from "@/lib/permissions";
 
 /** Menu de l'espace propriétaire. */
 export function ownerLinks(unread: number, anomalies = 0): NavLink[] {
@@ -12,10 +13,20 @@ export function ownerLinks(unread: number, anomalies = 0): NavLink[] {
     { href: "/proprio/inventaire", label: "Inventaire", icon: "package" },
     { href: "/proprio/logements", label: "Logements", icon: "building" },
     { href: "/proprio/equipe", label: "Équipe", icon: "team" },
+    { href: "/proprio/parametres", label: "Paramètres", icon: "settings" },
   ];
 }
 
-/** Menu des comptes ménage. */
-export const cleanerLinks: NavLink[] = [{ href: "/menage", label: "États des lieux de sortie", icon: "clipboard" }];
+/** Menu des comptes ménage, selon les droits choisis dans Paramètres. */
+export function cleanerLinks(perms: CleanerPermission[]): NavLink[] {
+  const all: [CleanerPermission, NavLink][] = [
+    ["sorties", { href: "/menage", label: "États des lieux de sortie", icon: "clipboard", exact: true, also: ["/menage/sorties"] }],
+    ["calendrier", { href: "/menage/calendrier", label: "Calendrier", icon: "calendar" }],
+    ["maison", { href: "/menage/maison", label: "Infos maison", icon: "info" }],
+    ["inventaire", { href: "/menage/inventaire", label: "Inventaire", icon: "package" }],
+    ["messages", { href: "/menage/messages", label: "Messages des clients", icon: "messages" }],
+  ];
+  return all.filter(([p]) => perms.includes(p)).map(([, l]) => l);
+}
 
 export const roleLabel = (role: string) => (role === "menage" ? "Équipe ménage" : "Propriétaire");
