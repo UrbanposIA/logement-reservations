@@ -5,9 +5,9 @@ import { getCleanerPermissions } from "@/lib/settings";
 import { vapidPublicKey } from "@/lib/push";
 import { PhoneSetup } from "@/components/pwa/PhoneSetup";
 
-export const metadata = { title: "Sur ce téléphone" };
+export const metadata = { title: "Alertes" };
 
-// Équipe ménage : installer l'app et, si elle répond aux clients, recevoir les nouveaux messages.
+// Équipe ménage qui répond aux clients : alerte à chaque nouveau message (installation : icône du menu).
 export default async function CleanerPhonePage() {
   const user = await requireCleaner();
   if (user.role === "proprietaire") redirect("/proprio/parametres#telephone");
@@ -15,19 +15,18 @@ export default async function CleanerPhonePage() {
     getCleanerPermissions(),
     prisma.pushSubscription.count({ where: { userId: user.id } }),
   ]);
-  const canReceive = perms.includes("messages");
+  if (!perms.includes("messages")) redirect("/menage");
   return (
     <div className="mx-auto max-w-xl space-y-5">
       <div>
-        <h1 className="text-2xl font-semibold">Sur ce téléphone</h1>
+        <h1 className="text-2xl font-semibold">Alertes</h1>
         <p className="mt-1 text-sm text-stone-600">
-          {canReceive
-            ? "Installez l'app sur l'écran d'accueil et recevez une alerte quand un client envoie un message."
-            : "Installez l'app sur l'écran d'accueil pour la retrouver en un geste."}
+          Recevez une alerte sur ce téléphone quand un client envoie un message. Sur iPhone, installez d&apos;abord
+          l&apos;app (icône à côté de votre nom, en bas du menu).
         </p>
       </div>
       <div className="card">
-        <PhoneSetup vapidKey={vapidPublicKey()} devices={devices} canReceive={canReceive} />
+        <PhoneSetup vapidKey={vapidPublicKey()} devices={devices} />
       </div>
     </div>
   );

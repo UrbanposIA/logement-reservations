@@ -26,10 +26,10 @@ export function cleanerLinks(perms: CleanerPermission[]): NavLink[] {
     ["inventaire", { href: "/menage/inventaire", label: "Inventaire", icon: "package" }],
     ["messages", { href: "/menage/messages", label: "Messages des clients", icon: "messages" }],
   ];
-  return [
-    ...all.filter(([p]) => perms.includes(p)).map(([, l]) => l),
-    { href: "/menage/telephone", label: "Sur ce téléphone", icon: "phone" },
-  ];
+  const links = all.filter(([p]) => perms.includes(p)).map(([, l]) => l);
+  // Alertes sur le téléphone : seulement pour qui répond aux messages des clients.
+  if (perms.includes("messages")) links.push({ href: "/menage/telephone", label: "Alertes", icon: "bell" });
+  return links;
 }
 
 export const roleLabel = (role: string) => (role === "menage" ? "Équipe ménage" : "Propriétaire");

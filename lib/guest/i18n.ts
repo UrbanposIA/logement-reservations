@@ -100,6 +100,7 @@ const fr = {
     iosSteps: ["Touchez le bouton Partager (le carré avec une flèche vers le haut ; sur les iPhone récents, il est dans le menu « … »).", "Choisissez « Sur l'écran d'accueil ».", "Touchez « Ajouter » en haut à droite."],
     iosNotSafari: "Ouvrez d'abord ce lien dans Safari : l'installation n'est possible que depuis Safari.",
     androidSteps: ["Ouvrez le menu du navigateur (⋮ en haut à droite).", "Choisissez « Installer l'application » ou « Ajouter à l'écran d'accueil »."],
+    desktop: "Ouvrez ce lien sur votre téléphone (dans Safari sur iPhone, Chrome sur Android), puis touchez ce bouton pour installer l'app.",
     close: "Fermer",
   },
 };
@@ -181,6 +182,7 @@ const en: GuestText = {
     iosSteps: ["Tap the Share button (the square with an arrow pointing up; on recent iPhones it is in the “…” menu).", "Choose “Add to Home Screen”.", "Tap “Add” in the top right corner."],
     iosNotSafari: "First open this link in Safari: installation is only possible from Safari.",
     androidSteps: ["Open the browser menu (⋮ in the top right corner).", "Choose “Install app” or “Add to Home screen”."],
+    desktop: "Open this link on your phone (Safari on iPhone, Chrome on Android), then tap this button to install the app.",
     close: "Close",
   },
 };
@@ -260,6 +262,7 @@ const nl: GuestText = {
     iosSteps: ["Tik op de knop Deel (het vierkantje met een pijl omhoog; op recente iPhones staat die in het menu „…”).", "Kies „Zet op beginscherm”.", "Tik rechtsboven op „Voeg toe”."],
     iosNotSafari: "Open deze link eerst in Safari: installeren kan alleen vanuit Safari.",
     androidSteps: ["Open het menu van de browser (⋮ rechtsboven).", "Kies „App installeren” of „Toevoegen aan startscherm”."],
+    desktop: "Open deze link op uw telefoon (Safari op iPhone, Chrome op Android) en tik dan op deze knop om de app te installeren.",
     close: "Sluiten",
   },
 };
