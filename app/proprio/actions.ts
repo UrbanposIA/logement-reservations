@@ -7,6 +7,7 @@ import { hashPassword, requireOwner } from "@/lib/auth";
 import { newToken } from "@/lib/token";
 import { deletePhoto } from "@/lib/storage";
 import { formatDayShort, parseDay } from "@/lib/dates";
+import { imageKeys } from "@/lib/house-images";
 
 // `n` change à chaque réponse : sert de clé pour remonter le formulaire avec les valeurs saisies.
 export type FormState = { error?: string; values?: Record<string, string>; n?: number };
@@ -164,6 +165,45 @@ export async function saveProperty(_prev: FormState, fd: FormData): Promise<Form
   if (!data.name) return { error: "Donnez un nom au logement.", values: values(fd), n: Date.now() };
   if (id) await prisma.property.update({ where: { id }, data });
   else await prisma.property.create({ data });
+  revalidatePath("/proprio", "layout");
+  redirect("/proprio/logements");
+}
+
+/**
+ * Supprime un logement avec ses infos maison, son inventaire et ses photos.
+ * Refusé tant qu'il a des réservations : on ne perd jamais une réservation en silence.
+ */
+export async function deleteProperty(_prev: FormState, fd: FormData): Promise<FormState> {
+  await requireOwner();
+  const id = Number(fd.get("id"));
+  const fail = (error: string): FormState => ({ error, n: Date.now() });
+  const property = await prisma.property.findUnique({
+    where: { id },
+    include: {
+      _count: { select: { reservations: true } },
+      photos: { select: { key: true } },
+      inventoryItems: { select: { photoKey: true } },
+      houseInfoSections: { select: { body: true } },
+    },
+  });
+  if (!property) return fail("Ce logement n'existe plus.");
+  const n = property._count.reservations;
+  if (n > 0)
+    return fail(
+      `Impossible : ce logement a encore ${n} réservation${n > 1 ? "s" : ""}. Supprimez-les d'abord (ou changez-les de logement).`,
+    );
+  const keys = [
+    ...property.photos.map((p) => p.key),
+    ...property.inventoryItems.map((i) => i.photoKey ?? ""),
+    ...property.houseInfoSections.flatMap((s) => imageKeys(s.body)),
+  ].filter(Boolean);
+  try {
+    await prisma.property.delete({ where: { id } });
+  } catch {
+    // Une réservation a pu être ajoutée entre-temps (la base refuse alors la suppression).
+    return fail("Suppression impossible : ce logement est encore lié à des réservations.");
+  }
+  await Promise.all(keys.map((k) => deletePhoto(k).catch(() => {})));
   revalidatePath("/proprio", "layout");
   redirect("/proprio/logements");
 }

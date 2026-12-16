@@ -25,3 +25,9 @@
 @utility card {
   @apply rounded-xl border border-stone-200 bg-white p-5 shadow-sm;
 }
+
+/* Edge ajoute son propre œil : on garde seulement celui du formulaire. */
+input::-ms-reveal,
+input::-ms-clear {
+  display: none;
+}
