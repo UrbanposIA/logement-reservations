@@ -1,5 +1,6 @@
 import "server-only";
 import { prisma } from "@/lib/db";
+import { photoUrls } from "@/lib/storage";
 
 /**
  * Familles de l'inventaire d'un logement, dans l'ordre, avec leurs éléments actifs.
@@ -19,13 +20,14 @@ export async function loadInventoryBoard(propertyId: number) {
       next += 10;
     }
   }
+  const urls = await photoUrls(items.filter((i) => i.active).map((i) => i.photoKey ?? ""));
   return {
     families: families.map((f) => ({
       id: f.id,
       name: f.name,
       items: items
         .filter((i) => i.active && i.category === f.name)
-        .map((i) => ({ id: i.id, name: i.name, expectedQty: i.expectedQty })),
+        .map((i) => ({ id: i.id, name: i.name, expectedQty: i.expectedQty, photoUrl: i.photoKey ? urls.get(i.photoKey) ?? null : null })),
     })),
     archived: items.filter((i) => !i.active).map((i) => ({ id: i.id, name: i.name, category: i.category })),
   };

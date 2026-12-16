@@ -64,6 +64,24 @@ export async function photoUrl(key: string): Promise<string> {
   return `/api/photos/${key}?exp=${exp}&sig=${sign(key, exp)}`;
 }
 
+/**
+ * URL temporaires pour plusieurs photos en un seul appel.
+ * Renvoie une table clé → URL ; une clé illisible est absente de la table.
+ */
+export async function photoUrls(keys: string[]): Promise<Map<string, string>> {
+  const unique = [...new Set(keys.filter(Boolean))];
+  const out = new Map<string, string>();
+  if (!unique.length) return out;
+  const client = sb();
+  if (client) {
+    const { data } = await client.storage.from(BUCKET).createSignedUrls(unique, URL_TTL_S);
+    for (const d of data ?? []) if (d.path && d.signedUrl && !d.error) out.set(d.path, d.signedUrl);
+    return out;
+  }
+  for (const k of unique) out.set(k, await photoUrl(k));
+  return out;
+}
+
 /** Supprime une photo (ignore une photo déjà absente). */
 export async function deletePhoto(key: string): Promise<void> {
   const client = sb();

@@ -18,7 +18,7 @@ import {
 import { STATUS_LABELS, type CheckStatus } from "@/lib/guest/format";
 import { PhotoStrip, type Photo } from "@/components/guest/PhotoStrip";
 
-type Item = { id: number; category: string; name: string; expectedQty: number };
+type Item = { id: number; category: string; name: string; expectedQty: number; photoUrl?: string | null };
 type Check = { itemId: number; status: string; qty: number | null; comment: string | null };
 type Target = { kind: "entree"; token: string } | { kind: "sortie"; reservationId: number };
 type CheckInput = { itemId: number; status: CheckStatus; qty: number | null; comment: string | null };
@@ -185,15 +185,23 @@ export function InventoryChecklist({
               return (
                 <li key={it.id} className="px-4 py-3">
                   <div className="flex flex-wrap items-center justify-between gap-2">
-                    <span>
-                      {it.name}
-                      {it.expectedQty > 1 && <span className="text-stone-500"> × {it.expectedQty}</span>}
-                      {hint && hint.status !== "ok" && (
-                        <span className="block text-xs text-amber-700">
-                          Signalé à l&apos;entrée : {STATUS_LABELS[hint.status] ?? hint.status}
-                          {hint.comment ? ` (« ${hint.comment} »)` : ""}
-                        </span>
+                    <span className="flex items-center gap-3">
+                      {it.photoUrl && (
+                        <a href={it.photoUrl} target="_blank" rel="noreferrer" className="shrink-0">
+                          {/* eslint-disable-next-line @next/next/no-img-element */}
+                          <img src={it.photoUrl} alt={it.name} loading="lazy" className="h-11 w-11 rounded-lg border border-stone-200 object-cover" />
+                        </a>
                       )}
+                      <span>
+                        {it.name}
+                        {it.expectedQty > 1 && <span className="text-stone-500"> × {it.expectedQty}</span>}
+                        {hint && hint.status !== "ok" && (
+                          <span className="block text-xs text-amber-700">
+                            Signalé à l&apos;entrée : {STATUS_LABELS[hint.status] ?? hint.status}
+                            {hint.comment ? ` (« ${hint.comment} »)` : ""}
+                          </span>
+                        )}
+                      </span>
                     </span>
                     <div className="flex gap-1" role="group" aria-label={`État : ${it.name}`}>
                       {BUTTONS.map((b) => (

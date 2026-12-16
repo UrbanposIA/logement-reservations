@@ -1,9 +1,33 @@
 import "server-only";
 import { prisma } from "@/lib/db";
-import { photoUrl } from "@/lib/storage";
+import { photoUrl, photoUrls } from "@/lib/storage";
+import { imageKeys } from "@/lib/house-images";
 
 export async function getHouseInfo(propertyId: number) {
   return prisma.houseInfoSection.findMany({ where: { propertyId }, orderBy: [{ order: "asc" }, { id: "asc" }] });
+}
+
+/** Sections + URL temporaires des images insérées dans leurs textes. */
+export async function getHouseInfoWithImages(propertyId: number) {
+  const sections = await getHouseInfo(propertyId);
+  const urls = await photoUrls(sections.flatMap((s) => imageKeys(s.body)));
+  return { sections, images: Object.fromEntries(urls) as Record<string, string> };
+}
+
+/** Photos du logement, dans l'ordre choisi, avec leur URL temporaire. */
+export async function getPropertyGallery(propertyId: number) {
+  const rows = await prisma.propertyPhoto.findMany({ where: { propertyId }, orderBy: [{ order: "asc" }, { id: "asc" }] });
+  const urls = await photoUrls(rows.map((r) => r.key));
+  return rows.flatMap((r) => {
+    const url = urls.get(r.key);
+    return url ? [{ id: r.id, url, caption: r.caption }] : [];
+  });
+}
+
+/** Ajoute l'URL de l'imagette à chaque élément d'inventaire (null sans imagette). */
+export async function withItemPhotos<T extends { photoKey: string | null }>(items: T[]) {
+  const urls = await photoUrls(items.map((i) => i.photoKey ?? ""));
+  return items.map((i) => ({ ...i, photoUrl: i.photoKey ? urls.get(i.photoKey) ?? null : null }));
 }
 
 export async function getActiveInventory(propertyId: number) {
@@ -51,13 +75,14 @@ export async function getPhotos(reservationId: number, phase: "entree" | "sortie
 }
 
 export async function getGuestData(reservation: { id: number; propertyId: number }) {
-  const [sections, items, checks, submission, messages, photos] = await Promise.all([
-    getHouseInfo(reservation.propertyId),
-    getActiveInventory(reservation.propertyId),
+  const [house, items, checks, submission, messages, photos, gallery] = await Promise.all([
+    getHouseInfoWithImages(reservation.propertyId),
+    getActiveInventory(reservation.propertyId).then(withItemPhotos),
     prisma.inventoryCheck.findMany({ where: { reservationId: reservation.id } }),
     prisma.inventorySubmission.findUnique({ where: { reservationId: reservation.id } }),
     prisma.guestMessage.findMany({ where: { reservationId: reservation.id }, orderBy: { createdAt: "asc" } }),
     getPhotos(reservation.id, "entree"),
+    getPropertyGallery(reservation.propertyId),
   ]);
-  return { sections, items, checks, submission, messages, photos };
+  return { sections: house.sections, images: house.images, items, checks, submission, messages, photos, gallery };
 }

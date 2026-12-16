@@ -4,6 +4,7 @@
 import { revalidatePath } from "next/cache";
 import { prisma } from "@/lib/db";
 import { requireOwner } from "@/lib/auth";
+import { deletePhoto } from "@/lib/storage";
 
 type Res = { ok: true; id?: number } | { ok: false; error: string };
 const clean = (s: string, max: number) => s.replace(/\s+/g, " ").trim().slice(0, max);
@@ -97,7 +98,10 @@ export async function removeItem(id: number): Promise<Res> {
   await requireOwner();
   const used = (await prisma.inventoryCheck.count({ where: { itemId: id } })) + (await prisma.exitCheck.count({ where: { itemId: id } }));
   if (used) await prisma.inventoryItem.update({ where: { id }, data: { active: false } });
-  else await prisma.inventoryItem.delete({ where: { id } });
+  else {
+    const it = await prisma.inventoryItem.delete({ where: { id } });
+    if (it.photoKey) await deletePhoto(it.photoKey).catch(() => {});
+  }
   return done();
 }
 

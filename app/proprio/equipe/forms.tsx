@@ -1,13 +1,14 @@
 "use client";
 
 import { useActionState } from "react";
-import { createCleaner, resetPassword, type FormState } from "../actions";
+import { createAccount, resetPassword, type FormState } from "../actions";
 
-export function CleanerForm() {
-  const [state, action, pending] = useActionState<FormState, FormData>(createCleaner, {});
+export function AccountForm({ role }: { role: "proprietaire" | "menage" }) {
+  const [state, action, pending] = useActionState<FormState, FormData>(createAccount, {});
   const v = state.values ?? {};
   return (
     <form key={state.n ?? 0} action={action} className="grid gap-3 sm:grid-cols-3">
+      <input type="hidden" name="role" value={role} />
       <div>
         <label className="label">Nom</label>
         <input name="name" defaultValue={v.name} className="input" autoComplete="off" />
@@ -20,8 +21,10 @@ export function CleanerForm() {
         <label className="label">Mot de passe * (12 caractères min.)</label>
         <input name="password" type="text" required minLength={12} className="input font-mono" autoComplete="new-password" />
       </div>
-      <div className="flex items-center gap-3 sm:col-span-3">
-        <button disabled={pending} className="btn-primary">Créer le compte</button>
+      <div className="flex flex-wrap items-center gap-3 sm:col-span-3">
+        <button disabled={pending} className="btn-primary">
+          {role === "proprietaire" ? "Créer le compte propriétaire" : "Créer le compte ménage"}
+        </button>
         {state.error && <p className="text-sm text-red-700">{state.error}</p>}
         {state.n && !state.error && <p className="text-sm text-teal-700">Compte créé. Transmettez l&apos;e-mail et le mot de passe à la personne.</p>}
       </div>

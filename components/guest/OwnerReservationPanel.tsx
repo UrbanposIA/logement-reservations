@@ -14,7 +14,7 @@ type CheckRow = {
 };
 
 /** Sur la fiche réservation du propriétaire : états des lieux d'entrée et de sortie, et messages. */
-export async function OwnerReservationPanel({ reservationId }: { reservationId: number }) {
+export async function OwnerReservationPanel({ reservationId, showMessages = true }: { reservationId: number; showMessages?: boolean }) {
   const a = await getReservationGuestActivity(reservationId);
   const entryIssueIds = new Set(a.checks.filter((c) => c.status !== "ok").map((c) => c.itemId));
 
@@ -49,10 +49,12 @@ export async function OwnerReservationPanel({ reservationId }: { reservationId: 
         <Photos photos={a.exitPhotos.filter((p) => p.itemId === null)} title="Photos générales" />
       </section>
 
-      <section className={card}>
-        <h2 className="mb-2 font-semibold">Messages du client</h2>
-        <MessageThread reservationId={reservationId} messages={a.messages} />
-      </section>
+      {showMessages && (
+        <section className={card}>
+          <h2 className="mb-2 font-semibold">Messages du client</h2>
+          <MessageThread reservationId={reservationId} messages={a.messages} />
+        </section>
+      )}
     </div>
   );
 }

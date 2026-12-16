@@ -28,8 +28,11 @@ import {
   setFamilyItems,
   updateItem,
 } from "@/lib/inventory-actions";
+import { clearItemPhoto, setItemPhoto } from "@/lib/media-actions";
+import { ImagePicker } from "@/components/ImagePicker";
+import { Camera, X } from "lucide-react";
 
-type Item = { id: number; name: string; expectedQty: number };
+type Item = { id: number; name: string; expectedQty: number; photoUrl: string | null };
 type Family = { id: number; name: string; items: Item[] };
 type Archived = { id: number; name: string; category: string };
 
@@ -182,6 +185,10 @@ export default function InventoryBoard({
           {activeItem && (
             <div className="flex items-center gap-3 rounded-lg border border-teal-300 bg-white px-3 py-2 text-sm shadow-lg">
               <span className="font-mono text-stone-400">⠿</span>
+              {activeItem.photoUrl && (
+                // eslint-disable-next-line @next/next/no-img-element
+                <img src={activeItem.photoUrl} alt="" className="h-8 w-8 rounded-md object-cover" />
+              )}
               <span className="font-medium">{activeItem.name}</span>
               <span className="text-stone-500">× {activeItem.expectedQty}</span>
             </div>
@@ -259,6 +266,7 @@ function FamilyCard({ family, families, run, onMove }: { family: Family; familie
             <thead className="text-left text-xs text-stone-500">
               <tr>
                 <th className="w-8" />
+                <th className="w-12 px-1 py-1.5 font-medium">Image</th>
                 <th className="px-2 py-1.5 font-medium">Élément</th>
                 <th className="w-20 px-2 py-1.5 font-medium">Quantité</th>
                 <th className="hidden w-44 px-2 py-1.5 font-medium sm:table-cell">Famille</th>
@@ -284,7 +292,7 @@ function ItemRow({ item, familyId, families, run, onMove }: { item: Item; family
   const { setNodeRef, attributes, listeners, transform, transition, isDragging } = useSortable({ id: iKey(item.id) });
   const style = { transform: CSS.Translate.toString(transform), transition };
   return (
-    <tr ref={setNodeRef} style={style} className={`border-t border-stone-100 ${isDragging ? "opacity-30" : "bg-white"}`}>
+    <tr ref={setNodeRef} style={style} className={`group/row border-t border-stone-100 ${isDragging ? "opacity-30" : "bg-white"}`}>
       <td className="pl-2">
         <button
           {...attributes}
@@ -294,6 +302,9 @@ function ItemRow({ item, familyId, families, run, onMove }: { item: Item; family
         >
           ⠿
         </button>
+      </td>
+      <td className="px-1 py-1">
+        <ItemThumb item={item} />
       </td>
       <td className="px-2 py-1">
         <InlineText key={item.name} value={item.name} label="Nom de l'élément" onSave={(v) => run(() => updateItem(item.id, v, item.expectedQty))} />
@@ -328,6 +339,56 @@ function ItemRow({ item, familyId, families, run, onMove }: { item: Item; family
         </button>
       </td>
     </tr>
+  );
+}
+
+/** Imagette d'un élément : cliquer pour choisir ou remplacer l'image, croix pour la retirer. */
+function ItemThumb({ item }: { item: Item }) {
+  const [url, setUrl] = useState(item.photoUrl);
+  const [synced, setSynced] = useState(item.photoUrl);
+  if (synced !== item.photoUrl) {
+    setSynced(item.photoUrl);
+    setUrl(item.photoUrl);
+  }
+  return (
+    <div className="relative h-10 w-10">
+      <ImagePicker
+        label={url ? `Changer l'image de ${item.name}` : `Ajouter une image à ${item.name}`}
+        maxSide={600}
+        onUpload={async (fd) => {
+          const res = await setItemPhoto(item.id, fd);
+          if (res.ok) setUrl(res.url);
+          return res;
+        }}
+        className="block h-10 w-10"
+      >
+        {(busy) =>
+          url ? (
+            // eslint-disable-next-line @next/next/no-img-element
+            <img src={url} alt={item.name} className={`h-10 w-10 rounded-lg border border-stone-200 object-cover ${busy ? "animate-pulse" : ""}`} />
+          ) : (
+            <span className={`flex h-10 w-10 items-center justify-center rounded-lg border border-dashed border-stone-300 text-stone-400 hover:border-teal-500 hover:text-teal-600 ${busy ? "animate-pulse" : ""}`}>
+              <Camera className="h-4 w-4" />
+            </span>
+          )
+        }
+      </ImagePicker>
+      {url && (
+        <button
+          type="button"
+          aria-label={`Retirer l'image de ${item.name}`}
+          onClick={async () => {
+            const prev = url;
+            setUrl(null);
+            const res = await clearItemPhoto(item.id);
+            if (!res.ok) setUrl(prev);
+          }}
+          className="absolute -right-1.5 -top-1.5 flex h-4 w-4 items-center justify-center rounded-full bg-stone-800 text-white sm:hidden sm:group-hover/row:flex"
+        >
+          <X className="h-3 w-3" />
+        </button>
+      )}
+    </div>
   );
 }
 

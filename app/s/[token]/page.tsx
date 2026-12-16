@@ -7,6 +7,8 @@ import { formatDateTime, formatDay, isFuture } from "@/lib/guest/format";
 import { RichText } from "@/components/guest/RichText";
 import { InventoryChecklist } from "@/components/guest/InventoryChecklist";
 import { GuestMessages } from "@/components/guest/GuestMessages";
+import { Gallery } from "@/components/guest/Gallery";
+import { SectionIcon } from "@/lib/icons";
 
 // Page privée : jamais indexée, rendue à chaque requête, pas de référent transmis.
 export const metadata: Metadata = {
@@ -39,7 +41,7 @@ export default async function GuestPage({ params }: PageProps<"/s/[token]">) {
     );
   }
 
-  const { sections, items, checks, submission, messages, photos } = await getGuestData(reservation);
+  const { sections, images, items, checks, submission, messages, photos, gallery } = await getGuestData(reservation);
 
   return (
     <Shell>
@@ -59,20 +61,30 @@ export default async function GuestPage({ params }: PageProps<"/s/[token]">) {
         </p>
       </header>
 
+      {gallery.length > 0 && (
+        <section aria-label="Photos du logement" className="mb-10">
+          <Gallery photos={gallery} />
+        </section>
+      )}
+
       <section id="maison" className="scroll-mt-16 space-y-4">
         <h2 className="text-xl font-semibold">La maison</h2>
         {sections.length === 0 && <p className="text-stone-500">Les informations arrivent bientôt.</p>}
         {sections.map((s) => (
           <details key={s.id} className="group rounded-2xl border border-stone-200 bg-white" open={sections.length <= 3}>
             <summary className="flex cursor-pointer list-none items-center justify-between px-4 py-3 font-medium">
-              <span>
-                {s.icon && <span className="mr-2">{s.icon}</span>}
+              <span className="flex items-center gap-3">
+                {s.icon && (
+                  <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-teal-50 text-teal-700">
+                    <SectionIcon icon={s.icon} className="h-[18px] w-[18px]" />
+                  </span>
+                )}
                 {s.title}
               </span>
               <span className="text-stone-400 transition group-open:rotate-180">⌄</span>
             </summary>
             <div className="border-t border-stone-100 px-4 py-3 text-stone-700">
-              <RichText text={s.body} />
+              <RichText text={s.body} images={images} />
             </div>
           </details>
         ))}
@@ -87,7 +99,7 @@ export default async function GuestPage({ params }: PageProps<"/s/[token]">) {
         <InventoryChecklist
           target={{ kind: "entree", token }}
           photos={photos}
-          items={items.map(({ id, category, name, expectedQty }) => ({ id, category, name, expectedQty }))}
+          items={items.map(({ id, category, name, expectedQty, photoUrl }) => ({ id, category, name, expectedQty, photoUrl }))}
           initialChecks={checks.map(({ itemId, status, qty, comment }) => ({ itemId, status, qty, comment }))}
           locked={Boolean(submission)}
         />
