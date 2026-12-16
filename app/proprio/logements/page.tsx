@@ -3,6 +3,7 @@ import { requireOwner } from "@/lib/auth";
 import { getPropertyGallery } from "@/lib/guest/data";
 import PropertyForm from "./PropertyForm";
 import PropertyPhotos from "./PropertyPhotos";
+import DeletePropertyButton from "./DeletePropertyButton";
 
 export const metadata = { title: "Logements" };
 
@@ -29,6 +30,9 @@ export default async function PropertiesPage() {
           </div>
           <div className="border-t border-stone-100 pt-4">
             <PropertyPhotos propertyId={p.id} initial={galleries[i]} />
+          </div>
+          <div className="border-t border-stone-100 pt-4">
+            <DeletePropertyButton id={p.id} name={p.name} reservations={p._count.reservations} />
           </div>
         </section>
       ))}
