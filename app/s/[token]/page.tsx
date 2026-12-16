@@ -75,8 +75,8 @@ export default async function GuestPage({ params }: PageProps<"/s/[token]">) {
             <summary className="flex cursor-pointer list-none items-center justify-between px-4 py-3 font-medium">
               <span className="flex items-center gap-3">
                 {s.icon && (
-                  <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-teal-50 text-teal-700">
-                    <SectionIcon icon={s.icon} className="h-[18px] w-[18px]" />
+                  <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-stone-100">
+                    <SectionIcon icon={s.icon} className="text-lg" />
                   </span>
                 )}
                 {s.title}

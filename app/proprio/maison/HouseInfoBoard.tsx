@@ -170,8 +170,8 @@ function SectionCard({
         <button {...attributes} {...listeners} aria-label={`Déplacer la section ${section.title}`} className="cursor-grab touch-none rounded-md p-1.5 text-stone-400 hover:bg-stone-100 active:cursor-grabbing">
           <GripVertical className="h-5 w-5" />
         </button>
-        <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-teal-50 text-teal-700">
-          <SectionIcon icon={open ? icon : section.icon} className="h-[18px] w-[18px]" />
+        <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-stone-50">
+          <SectionIcon icon={open ? icon : section.icon} className="text-lg" />
         </span>
         <button type="button" onClick={open ? cancel : onToggle} className="flex min-w-0 flex-1 items-center justify-between gap-2 text-left">
           <span className="truncate font-medium">{section.title}</span>
