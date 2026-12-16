@@ -18,6 +18,7 @@ import {
   uploadExitPhoto,
 } from "@/lib/guest/exit-actions";
 import { STATUS_LABELS, type CheckStatus } from "@/lib/guest/format";
+import { GUEST_TEXT, type GuestText, type Lang } from "@/lib/guest/i18n";
 import { PhotoStrip, type Photo } from "@/components/guest/PhotoStrip";
 import { SignaturePad } from "@/components/SignaturePad";
 
@@ -45,10 +46,10 @@ function api(t: Target) {
   };
 }
 
-const BUTTONS: { status: CheckStatus; label: string; on: string }[] = [
-  { status: "ok", label: "OK", on: "bg-emerald-600 text-white border-emerald-600" },
-  { status: "manquant", label: "Manquant", on: "bg-amber-500 text-white border-amber-500" },
-  { status: "abime", label: "Abîmé", on: "bg-rose-600 text-white border-rose-600" },
+const BUTTONS: { status: CheckStatus; label: (t: GuestText) => string; on: string }[] = [
+  { status: "ok", label: (t) => t.statusOk, on: "bg-emerald-600 text-white border-emerald-600" },
+  { status: "manquant", label: (t) => t.statusMissing, on: "bg-amber-500 text-white border-amber-500" },
+  { status: "abime", label: (t) => t.statusDamaged, on: "bg-rose-600 text-white border-rose-600" },
 ];
 
 const MODE_KEY = "edl-mode";
@@ -62,6 +63,8 @@ export function InventoryChecklist({
   entryHints,
   problems = [],
   defaultSignatureName = "",
+  lang = "fr",
+  preview = false,
 }: {
   target: Target;
   items: Item[];
@@ -73,9 +76,14 @@ export function InventoryChecklist({
   /** Sortie : problèmes hors inventaire déjà signalés. */
   problems?: Problem[];
   defaultSignatureName?: string;
+  /** Entrée : langue des textes (la sortie reste en français). */
+  lang?: Lang;
+  /** Aperçu du propriétaire : tout en lecture seule, sans message « validé ». */
+  preview?: boolean;
 }) {
   const a = useMemo(() => api(target), [target]);
   const isEntry = target.kind === "entree";
+  const t = GUEST_TEXT[isEntry ? lang : "fr"];
   const [checks, setChecks] = useState<Record<number, Check>>(
     () => Object.fromEntries(initialChecks.map((c) => [c.itemId, c])),
   );
@@ -109,7 +117,7 @@ export function InventoryChecklist({
 
   const checkedCount = items.filter((it) => checks[it.id]).length;
   const issues = items.filter((it) => checks[it.id] && checks[it.id].status !== "ok");
-  const readOnly = done || locked;
+  const readOnly = done || locked || preview;
   const photosFor = (itemId: number | null) => photos.filter((p) => p.itemId === itemId && !p.anomalyId);
   const stepper = !isEntry && mode === "pieces" && !readOnly;
   const lastStep = groups.length; // écran final : photos, problèmes, validation
@@ -170,7 +178,7 @@ export function InventoryChecklist({
   }
 
   if (items.length === 0) {
-    return <p className="text-stone-500">L&apos;inventaire de ce logement n&apos;a pas encore été préparé.</p>;
+    return <p className="text-stone-500">{t.noInventory}</p>;
   }
 
   const itemRow = (it: Item, big: boolean) => {
@@ -202,7 +210,7 @@ export function InventoryChecklist({
               )}
             </span>
           </span>
-          <div className={big ? "grid grid-cols-3 gap-2" : "flex gap-1"} role="group" aria-label={`État : ${it.name}`}>
+          <div className={big ? "grid grid-cols-3 gap-2" : "flex gap-1"} role="group" aria-label={t.stateOf(it.name)}>
             {BUTTONS.map((b) => (
               <button
                 key={b.status}
@@ -214,7 +222,7 @@ export function InventoryChecklist({
                   big ? "h-12 rounded-xl text-sm font-medium" : "rounded-full px-3 py-1 text-xs"
                 } ${c?.status === b.status ? b.on : "border-stone-300 bg-white text-stone-700"}`}
               >
-                {b.label}
+                {b.label(t)}
               </button>
             ))}
           </div>
@@ -224,7 +232,7 @@ export function InventoryChecklist({
             <div className="flex flex-wrap gap-2">
               {c.status === "manquant" && it.expectedQty > 1 && (
                 <label className="flex items-center gap-1 text-sm">
-                  Présents :
+                  {t.present}
                   <input
                     type="number"
                     inputMode="numeric"
@@ -240,7 +248,7 @@ export function InventoryChecklist({
               )}
               <input
                 type="text"
-                placeholder={isEntry ? "Précisez (facultatif)" : "Que s'est-il passé ? (facultatif)"}
+                placeholder={isEntry ? t.specify : "Que s'est-il passé ? (facultatif)"}
                 disabled={readOnly}
                 value={c.comment ?? ""}
                 maxLength={500}
@@ -252,7 +260,8 @@ export function InventoryChecklist({
             <PhotoStrip
               photos={photosFor(it.id)}
               readOnly={readOnly}
-              label="Photo"
+              label={t.photo}
+              t={t}
               onUpload={uploadFor(it.id)}
               onDelete={a.remove}
             />
@@ -272,7 +281,7 @@ export function InventoryChecklist({
             onClick={() => allOk(category, catItems)}
             className="rounded-full border border-stone-300 px-3 py-1 text-xs hover:bg-stone-100"
           >
-            Tout est OK
+            {t.allOk}
           </button>
         )}
       </header>
@@ -282,16 +291,16 @@ export function InventoryChecklist({
 
   const generalPhotos = (
     <section className="space-y-2 rounded-2xl border border-stone-200 bg-white p-4">
-      <h3 className="font-semibold">Photos générales</h3>
+      <h3 className="font-semibold">{t.generalPhotos}</h3>
       {!readOnly && (
         <p className="text-sm text-stone-600">
           {isEntry
-            ? "Facultatif : une photo de chaque pièce à votre arrivée, ou de tout ce qui vous semble utile."
+            ? t.generalPhotosHelp
             : "Facultatif : une photo de chaque pièce après le départ."}
         </p>
       )}
-      <PhotoStrip photos={photosFor(null)} readOnly={readOnly} onUpload={uploadFor(null)} onDelete={a.remove} />
-      {readOnly && photosFor(null).length === 0 && <p className="text-sm text-stone-500">Aucune photo.</p>}
+      <PhotoStrip photos={photosFor(null)} readOnly={readOnly} label={t.addPhoto} t={t} onUpload={uploadFor(null)} onDelete={a.remove} />
+      {readOnly && photosFor(null).length === 0 && <p className="text-sm text-stone-500">{t.noPhoto}</p>}
     </section>
   );
 
@@ -303,7 +312,7 @@ export function InventoryChecklist({
           const generalComment = String(fd.get("generalComment") ?? "");
           const signatureName = String(fd.get("signatureName") ?? "");
           if (!signature) {
-            setError("Signez dans le cadre pour valider.");
+            setError(t.signFirst);
             return;
           }
           const res =
@@ -317,15 +326,15 @@ export function InventoryChecklist({
         });
       }}
     >
-      <h3 className="font-semibold">Valider et signer</h3>
+      <h3 className="font-semibold">{t.validateTitle}</h3>
       <p className="text-sm text-stone-600">
-        Une fois validé, l&apos;état des lieux est envoyé au propriétaire et ne peut plus être modifié.
+        {t.validateHelp}
       </p>
       <textarea
         name="generalComment"
         rows={2}
         maxLength={2000}
-        placeholder="Remarque générale (facultatif)"
+        placeholder={t.generalComment}
         className="w-full rounded-lg border border-stone-300 px-3 py-2 text-sm"
       />
       <input
@@ -334,23 +343,23 @@ export function InventoryChecklist({
         minLength={2}
         maxLength={120}
         defaultValue={defaultSignatureName}
-        placeholder="Votre nom"
+        placeholder={t.yourName}
         autoComplete="name"
         className="w-full rounded-lg border border-stone-300 px-3 py-2 text-sm"
       />
-      <SignaturePad onChange={setSignature} disabled={pending} />
+      <SignaturePad onChange={setSignature} disabled={pending} t={t} />
       <button
         type="submit"
         disabled={pending || checkedCount < items.length || !signature}
         className="w-full rounded-full bg-stone-900 px-4 py-3 text-white disabled:opacity-40"
       >
         {checkedCount < items.length
-          ? `Encore ${items.length - checkedCount} élément(s) à vérifier`
+          ? t.remaining(items.length - checkedCount)
           : !signature
-            ? "Signez pour valider"
+            ? t.signToValidate
             : pending
-              ? "Envoi…"
-              : "Valider et envoyer"}
+              ? t.sending
+              : t.validate}
       </button>
     </form>
   );
@@ -370,9 +379,9 @@ export function InventoryChecklist({
     <div className="sticky top-14 z-10 -mx-4 bg-stone-50/95 px-4 py-2 backdrop-blur lg:top-0">
       <div className="flex items-center justify-between text-sm">
         <span>
-          {checkedCount} / {items.length} vérifiés
+          {t.checked(checkedCount, items.length)}
         </span>
-        {issues.length > 0 && <span className="text-amber-700">{issues.length} remarque(s)</span>}
+        {issues.length > 0 && <span className="text-amber-700">{t.remarks(issues.length)}</span>}
       </div>
       <div className="mt-1 h-2 overflow-hidden rounded-full bg-stone-200">
         <div className="h-full bg-emerald-600 transition-all" style={{ width: `${(checkedCount / items.length) * 100}%` }} />
@@ -489,10 +498,10 @@ export function InventoryChecklist({
       {modeSwitch}
       {progress}
 
-      {readOnly && (
+      {readOnly && !preview && (
         <div className="rounded-xl border border-emerald-200 bg-emerald-50 p-4 text-emerald-900">
           {isEntry
-            ? "Merci, votre état des lieux d'entrée a été validé et transmis au propriétaire."
+            ? t.done
             : "État des lieux de sortie validé et transmis au propriétaire."}
         </div>
       )}

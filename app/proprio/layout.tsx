@@ -1,18 +1,17 @@
 import { requireOwner } from "@/lib/auth";
 import { logout } from "@/app/connexion/actions";
-import { countUnreadGuestMessages } from "@/lib/guest/owner-data";
-import { countOpenAnomalies } from "@/lib/guest/anomalies";
+import { getOwnerAlerts } from "@/lib/notifications";
 import AppShell from "@/components/AppShell";
 import { ownerLinks, roleLabel } from "@/lib/nav";
 
 export default async function ProprioLayout({ children }: { children: React.ReactNode }) {
   const owner = await requireOwner();
-  const [unread, anomalies] = await Promise.all([countUnreadGuestMessages(), countOpenAnomalies()]);
+  const alerts = await getOwnerAlerts();
   return (
     <AppShell
       title="Mon logement"
       subtitle="Espace propriétaire"
-      links={ownerLinks(unread, anomalies)}
+      links={ownerLinks(alerts.messages, alerts.anomalies + alerts.exitsToClose)}
       user={{ name: owner.name, email: owner.email, roleLabel: roleLabel(owner.role) }}
       logout={logout}
     >

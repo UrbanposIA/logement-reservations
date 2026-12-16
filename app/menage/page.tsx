@@ -45,6 +45,7 @@ export default async function DeparturesPage() {
             </div>
             <div className="text-sm text-stone-500">
               {multi && <>{r.property.name} · </>}Séjour {r.client.lastName} · {guests(r)}
+              {r.property.checkOutTime && <> · départ avant {r.property.checkOutTime}</>}
             </div>
           </div>
           {r.exitSubmission ? (

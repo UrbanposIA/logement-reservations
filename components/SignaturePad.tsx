@@ -1,12 +1,21 @@
 "use client";
 
+import type { GuestText } from "@/lib/guest/i18n";
 import { useEffect, useRef, useState } from "react";
 
 /**
  * Cadre de signature au doigt ou à la souris.
  * onChange reçoit l'image PNG (data URL) après chaque trait, ou null quand le cadre est vide.
  */
-export function SignaturePad({ onChange, disabled }: { onChange: (dataUrl: string | null) => void; disabled?: boolean }) {
+export function SignaturePad({
+  onChange,
+  disabled,
+  t,
+}: {
+  onChange: (dataUrl: string | null) => void;
+  disabled?: boolean;
+  t?: Pick<GuestText, "signHere" | "signClear" | "signAria">;
+}) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const drawing = useRef(false);
   const last = useRef<{ x: number; y: number } | null>(null);
@@ -81,18 +90,18 @@ export function SignaturePad({ onChange, disabled }: { onChange: (dataUrl: strin
           onPointerUp={end}
           onPointerCancel={end}
           onPointerLeave={end}
-          aria-label="Cadre de signature"
+          aria-label={t?.signAria ?? "Cadre de signature"}
           className="h-36 w-full touch-none rounded-lg border border-stone-300 bg-white"
         />
         {empty && (
           <span className="pointer-events-none absolute inset-0 flex items-center justify-center text-sm text-stone-400">
-            Signez ici avec le doigt ou la souris
+            {t?.signHere ?? "Signez ici avec le doigt ou la souris"}
           </span>
         )}
       </div>
       {!empty && !disabled && (
         <button type="button" onClick={clear} className="text-xs text-stone-600 underline">
-          Effacer et recommencer
+          {t?.signClear ?? "Effacer et recommencer"}
         </button>
       )}
     </div>

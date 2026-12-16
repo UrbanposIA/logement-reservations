@@ -20,6 +20,18 @@ model Property {
   // Fenêtre du lien client : ouvert N jours avant l'arrivée, jusqu'à N jours après le départ (Paramètres).
   guestDaysBefore   Int                 @default(2)
   guestDaysAfter    Int                 @default(1)
+  // Page client (Paramètres) : nom et logo affichés, langue, horaires, contacts, caution.
+  publicName        String              @default("") // vide = name
+  logoKey           String? // clé de lib/storage.ts
+  guestLanguage     String              @default("auto") // auto (langue de la fiche client) | fr | en | nl
+  checkInTime       String              @default("16:00")
+  checkOutTime      String              @default("10:00")
+  contactName       String              @default("")
+  contactPhone      String              @default("")
+  contactEmail      String              @default("")
+  emergencyInfo     String              @default("")
+  depositAmount     String              @default("")
+  depositTerms      String              @default("")
   createdAt         DateTime            @default(now())
   reservations      Reservation[]
   houseInfoSections HouseInfoSection[]
@@ -56,10 +68,16 @@ model InventoryCategory {
 
 // Réglages généraux (une seule ligne, id = 1). Page /proprio/parametres.
 model AppSettings {
-  id                 Int      @id @default(1)
+  id                   Int      @id @default(1)
   // Ce que les comptes ménage peuvent voir ou faire (voir lib/settings.ts).
-  cleanerPermissions String[] @default(["sorties"])
-  updatedAt          DateTime @updatedAt
+  cleanerPermissions   String[] @default(["sorties"])
+  // Photos d'état des lieux supprimées N mois après le départ (null = gardées).
+  photoRetentionMonths Int?
+  // Notifications dans l'appli (badges du menu et encadré « À traiter »).
+  notifyMessages       Boolean  @default(true)
+  notifyAnomalies      Boolean  @default(true)
+  notifyExitToClose    Boolean  @default(true)
+  updatedAt            DateTime @updatedAt
 }
 
 // Comptes avec connexion : propriétaire ou femme de ménage.

@@ -1,7 +1,7 @@
 import { MapPin } from "lucide-react";
 
 /** Adresse du logement avec liens vers les applications GPS. */
-export function AddressCard({ name, address }: { name: string; address: string }) {
+export function AddressCard({ name, address, routeLabel = "Itinéraire avec :" }: { name: string; address: string; routeLabel?: string }) {
   const q = encodeURIComponent(address);
   const links = [
     { label: "Google Maps", href: `https://www.google.com/maps/dir/?api=1&destination=${q}` },
@@ -20,7 +20,7 @@ export function AddressCard({ name, address }: { name: string; address: string }
         </span>
       </a>
       <div className="mt-3 flex flex-wrap gap-2">
-        <span className="self-center text-sm text-stone-500">Itinéraire avec :</span>
+        <span className="self-center text-sm text-stone-500">{routeLabel}</span>
         {links.map((l) => (
           <a key={l.label} href={l.href} target="_blank" rel="noreferrer" className="rounded-full border border-stone-300 px-3 py-1.5 text-sm hover:bg-stone-100">
             {l.label}

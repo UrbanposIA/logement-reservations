@@ -93,3 +93,27 @@ export async function uploadSectionImage(propertyId: number, fd: FormData): Prom
   await requireOwner();
   return store(fd, `maison/${propertyId}`);
 }
+
+// ---- Logo du logement (page client) ----
+
+export async function setPropertyLogo(propertyId: number, fd: FormData): Promise<Res<{ url: string }>> {
+  await requireOwner();
+  const p = await prisma.property.findUnique({ where: { id: propertyId }, select: { logoKey: true } });
+  if (!p) return { ok: false, error: "Logement introuvable." };
+  const res = await store(fd, `logements/${propertyId}/logo`);
+  if (!res.ok) return res;
+  await prisma.property.update({ where: { id: propertyId }, data: { logoKey: res.key } });
+  if (p.logoKey) await deletePhoto(p.logoKey).catch(() => {});
+  revalidatePath("/proprio/parametres");
+  return { ok: true, url: res.url };
+}
+
+export async function clearPropertyLogo(propertyId: number): Promise<Res> {
+  await requireOwner();
+  const p = await prisma.property.findUnique({ where: { id: propertyId }, select: { logoKey: true } });
+  if (!p) return { ok: false, error: "Logement introuvable." };
+  await prisma.property.update({ where: { id: propertyId }, data: { logoKey: null } });
+  if (p.logoKey) await deletePhoto(p.logoKey).catch(() => {});
+  revalidatePath("/proprio/parametres");
+  return { ok: true };
+}

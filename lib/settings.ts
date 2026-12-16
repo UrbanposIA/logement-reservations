@@ -7,10 +7,30 @@ import { CLEANER_PERMISSIONS, type CleanerPermission } from "@/lib/permissions";
 
 const DEFAULT_PERMISSIONS: CleanerPermission[] = ["sorties"];
 
+/** Réglages généraux (valeurs par défaut tant que rien n'est enregistré). */
+export const getAppSettings = cache(async () => {
+  const row = await prisma.appSettings.findUnique({ where: { id: 1 } });
+  return {
+    cleanerPermissions: row?.cleanerPermissions ?? DEFAULT_PERMISSIONS,
+    photoRetentionMonths: row?.photoRetentionMonths ?? null,
+    notifyMessages: row?.notifyMessages ?? true,
+    notifyAnomalies: row?.notifyAnomalies ?? true,
+    notifyExitToClose: row?.notifyExitToClose ?? true,
+  };
+});
+
+export async function updateAppSettings(data: {
+  photoRetentionMonths?: number | null;
+  notifyMessages?: boolean;
+  notifyAnomalies?: boolean;
+  notifyExitToClose?: boolean;
+}) {
+  await prisma.appSettings.upsert({ where: { id: 1 }, create: { id: 1, ...data }, update: data });
+}
+
 /** Droits des comptes ménage (réglage commun à toute l'équipe). */
 export const getCleanerPermissions = cache(async (): Promise<CleanerPermission[]> => {
-  const row = await prisma.appSettings.findUnique({ where: { id: 1 } });
-  const saved = row?.cleanerPermissions ?? DEFAULT_PERMISSIONS;
+  const saved = (await getAppSettings()).cleanerPermissions;
   return CLEANER_PERMISSIONS.map((p) => p.key).filter((k) => saved.includes(k));
 });
 

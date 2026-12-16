@@ -6,6 +6,7 @@ import { clientName, guests } from "@/lib/format";
 import { CalendarGrid, monthGrid } from "@/components/CalendarGrid";
 import { resolveProperty } from "@/lib/properties";
 import PropertySwitcher from "./PropertySwitcher";
+import { getOwnerAlerts } from "@/lib/notifications";
 
 export const metadata = { title: "Calendrier" };
 
@@ -25,7 +26,8 @@ export default async function CalendarPage({ searchParams }: { searchParams: Pro
   const grid = monthGrid(mois);
   const { today, monthStart, gridStart, gridEnd } = grid;
 
-  const [reservations, upcoming] = await Promise.all([
+  const [alerts, reservations, upcoming] = await Promise.all([
+    getOwnerAlerts(),
     prisma.reservation.findMany({
       where: { propertyId: current.id, status: { not: "annulee" }, checkIn: { lt: gridEnd }, checkOut: { gt: gridStart } },
       include: { client: true },
@@ -54,6 +56,34 @@ export default async function CalendarPage({ searchParams }: { searchParams: Pro
 
       <aside className="space-y-4">
         <Link href={`/proprio/reservations/nouvelle?logement=${current.id}`} className="btn-primary w-full">+ Nouvelle réservation</Link>
+        {alerts.total > 0 && (
+          <div className="card border-amber-200 bg-amber-50/60">
+            <h2 className="mb-2 text-sm font-semibold text-stone-700">À traiter</h2>
+            <ul className="space-y-1.5 text-sm">
+              {alerts.messages > 0 && (
+                <li>
+                  <Link href="/proprio/messages" className="text-teal-800 hover:underline">
+                    {alerts.messages} message{alerts.messages > 1 ? "s" : ""} client non lu{alerts.messages > 1 ? "s" : ""}
+                  </Link>
+                </li>
+              )}
+              {alerts.anomalies > 0 && (
+                <li>
+                  <Link href="/proprio/etats-des-lieux/anomalies" className="text-teal-800 hover:underline">
+                    {alerts.anomalies} anomalie{alerts.anomalies > 1 ? "s" : ""} ouverte{alerts.anomalies > 1 ? "s" : ""}
+                  </Link>
+                </li>
+              )}
+              {alerts.exitsToClose > 0 && (
+                <li>
+                  <Link href="/proprio/etats-des-lieux" className="text-teal-800 hover:underline">
+                    {alerts.exitsToClose} état{alerts.exitsToClose > 1 ? "s" : ""} des lieux de sortie à clôturer
+                  </Link>
+                </li>
+              )}
+            </ul>
+          </div>
+        )}
         <div className="card">
           <h2 className="mb-3 text-sm font-semibold text-stone-700">Séjours à venir</h2>
           {upcoming.length === 0 && <p className="text-sm text-stone-500">Aucune réservation à venir.</p>}
