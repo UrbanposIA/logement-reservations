@@ -28,7 +28,12 @@ export default async function PropertiesPage() {
       {properties.map((p, i) => (
         <section key={p.id} className="card space-y-5">
           <div className="space-y-2">
-            <div className="text-xs text-stone-500">{p._count.reservations} réservation{p._count.reservations > 1 ? "s" : ""}</div>
+            <div className="flex items-center justify-between gap-2">
+              <div className="text-xs text-stone-500">{p._count.reservations} réservation{p._count.reservations > 1 ? "s" : ""}</div>
+              <a href={`/apercu/${p.id}`} target="_blank" rel="noreferrer" className="btn-secondary px-3 py-1.5 text-sm">
+                Aperçu client ↗
+              </a>
+            </div>
             <PropertyForm initial={{ id: p.id, name: p.name, address: p.address }} />
           </div>
           <div className="border-t border-stone-100 pt-4">

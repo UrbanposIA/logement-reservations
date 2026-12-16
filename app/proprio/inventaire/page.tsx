@@ -19,12 +19,17 @@ export default async function InventairePage({ searchParams }: PageProps<"/propr
 
   return (
     <div className="mx-auto max-w-4xl space-y-5">
-      <div>
-        <h1 className="text-2xl font-semibold">Inventaire</h1>
-        <p className="mt-1 text-sm text-stone-600">
-          La liste que le client vérifie à son arrivée et le ménage au départ : {families.length} famille{families.length > 1 ? "s" : ""},{" "}
-          {total} élément{total > 1 ? "s" : ""}.
-        </p>
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div>
+          <h1 className="text-2xl font-semibold">Inventaire</h1>
+          <p className="mt-1 text-sm text-stone-600">
+            La liste que le client vérifie à son arrivée et le ménage au départ : {families.length} famille{families.length > 1 ? "s" : ""},{" "}
+            {total} élément{total > 1 ? "s" : ""}.
+          </p>
+        </div>
+        <a href={`/apercu/${current.id}`} target="_blank" rel="noreferrer" className="btn-secondary px-3 py-1.5 text-sm">
+          Aperçu client ↗
+        </a>
       </div>
       <PropertySwitcher all={properties} currentId={current.id} href={(id) => `/proprio/inventaire?logement=${id}`} />
       {total === 0 && archived.length === 0 && (

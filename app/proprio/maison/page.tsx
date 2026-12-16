@@ -18,12 +18,17 @@ export default async function MaisonPage({ searchParams }: PageProps<"/proprio/m
 
   return (
     <div className="mx-auto max-w-4xl space-y-5">
-      <div>
-        <h1 className="text-2xl font-semibold">Infos maison</h1>
-        <p className="mt-1 text-sm text-stone-600">
-          Ces sections s&apos;affichent sur la page de chaque client, dans cet ordre. Faites-les glisser par la poignée pour les réordonner ;
-          cliquez sur une section pour la modifier.
-        </p>
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div>
+          <h1 className="text-2xl font-semibold">Infos maison</h1>
+          <p className="mt-1 text-sm text-stone-600">
+            Ces sections s&apos;affichent sur la page de chaque client, dans cet ordre. Faites-les glisser par la poignée pour les réordonner ;
+            cliquez sur une section pour la modifier.
+          </p>
+        </div>
+        <a href={`/apercu/${current.id}`} target="_blank" rel="noreferrer" className="btn-secondary px-3 py-1.5 text-sm">
+          Aperçu client ↗
+        </a>
       </div>
 
       <PropertySwitcher all={all} currentId={current.id} href={(id) => `/proprio/maison?logement=${id}`} />
