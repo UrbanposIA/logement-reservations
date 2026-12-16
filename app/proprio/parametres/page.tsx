@@ -53,10 +53,17 @@ export default async function SettingsPage({ searchParams }: PageProps<"/proprio
           <PropertySwitcher all={all} currentId={current.id} href={(id) => `/proprio/parametres?logement=${id}`} />
 
           <section className="card space-y-4">
-            <div>
+            <div className="flex flex-wrap items-start justify-between gap-2">
               <h2 className="font-semibold">Page client{forName}</h2>
+              <a href={`/apercu/${current.id}`} target="_blank" rel="noreferrer" className="btn-secondary px-3 py-1.5 text-sm">
+                Aperçu client ↗
+              </a>
+            </div>
+            <div>
               <p className="mt-1 text-sm text-stone-600">
-                Ce que le client voit en haut et en bas de sa page. Les champs vides ne sont pas affichés.
+                Ce que le client voit sur sa page, avec le nom du logement (modifiable dans{" "}
+                <Link href="/proprio/logements" className="text-teal-700 hover:underline">Logements</Link>). Les champs vides ne sont pas
+                affichés.
               </p>
             </div>
             <div>
@@ -66,9 +73,7 @@ export default async function SettingsPage({ searchParams }: PageProps<"/proprio
             <form action={saveGuestPage} className="space-y-5">
               <input type="hidden" name="propertyId" value={current.id} />
               <div className="grid gap-4 sm:grid-cols-2">
-                <Field label="Nom affiché au client" hint={`Vide : « ${current.name} ».`}>
-                  <input name="publicName" maxLength={120} defaultValue={current.publicName} placeholder={current.name} className="input" />
-                </Field>
+                <div className="sm:col-span-2">
                 <Field label="Langue de la page" hint="Le client peut aussi changer de langue en bas de sa page.">
                   <select name="guestLanguage" defaultValue={current.guestLanguage} className="input">
                     <option value="auto">Automatique (langue de la fiche client)</option>
@@ -77,6 +82,7 @@ export default async function SettingsPage({ searchParams }: PageProps<"/proprio
                     <option value="nl">Néerlandais</option>
                   </select>
                 </Field>
+                </div>
                 <Field label="Arrivée à partir de">
                   <input type="time" name="checkInTime" defaultValue={current.checkInTime} className="input" />
                 </Field>

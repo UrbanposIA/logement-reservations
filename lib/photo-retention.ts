@@ -7,7 +7,7 @@ import { getAppSettings } from "@/lib/settings";
 // des problèmes signalés sont supprimées N mois après le départ. Les signatures et le texte
 // des états des lieux sont gardés.
 
-export const RETENTION_CHOICES = [3, 6, 12, 24, 36] as const;
+export const RETENTION_CHOICES = [1, 3, 6, 12, 24] as const;
 
 export function retentionCutoff(months: number, now = new Date()) {
   const d = new Date(now);

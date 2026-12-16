@@ -6,7 +6,7 @@ export async function GET(_req: Request, ctx: RouteContext<"/s/[token]/manifest.
   const access = await findReservationByToken(token);
   if (!access) return new Response("Introuvable", { status: 404 });
   const p = access.reservation.property;
-  const name = p.publicName || p.name || "Votre séjour";
+  const name = p.name || "Votre séjour";
   const path = `/s/${token}`;
   const manifest = {
     id: path,
