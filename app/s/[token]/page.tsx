@@ -9,6 +9,7 @@ import { RichText } from "@/components/guest/RichText";
 import { InventoryChecklist } from "@/components/guest/InventoryChecklist";
 import { GuestMessages } from "@/components/guest/GuestMessages";
 import { Gallery } from "@/components/guest/Gallery";
+import { AddressCard } from "@/components/guest/AddressCard";
 import { SectionIcon } from "@/lib/icons";
 
 // Page privée : jamais indexée, rendue à chaque requête, pas de référent transmis.
@@ -73,6 +74,8 @@ export default async function GuestPage({ params }: PageProps<"/s/[token]">) {
           Du {formatDay(reservation.checkIn)} au {formatDay(reservation.checkOut)}.
         </p>
       </header>
+
+      {reservation.property?.address?.trim() && <AddressCard name={reservation.property.name} address={reservation.property.address.trim()} />}
 
       {gallery.length > 0 && (
         <section aria-label="Photos du logement" className="mb-10">
