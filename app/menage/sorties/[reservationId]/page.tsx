@@ -3,7 +3,7 @@ import { notFound } from "next/navigation";
 import { prisma } from "@/lib/db";
 import { requireCleaner } from "@/lib/auth";
 import { formatDayLong } from "@/lib/dates";
-import { getActiveInventory, getPhotos } from "@/lib/guest/data";
+import { getActiveInventory, getPhotos, withItemPhotos } from "@/lib/guest/data";
 import { exitOpensAt } from "@/lib/guest/exit-rules";
 import { isFuture } from "@/lib/guest/format";
 import { InventoryChecklist } from "@/components/guest/InventoryChecklist";
@@ -12,7 +12,7 @@ export const metadata = { title: "État des lieux de sortie" };
 
 // État des lieux de sortie, fait par la personne du ménage après le départ des clients.
 export default async function ExitInspectionPage({ params }: PageProps<"/menage/sorties/[reservationId]">) {
-  await requireCleaner();
+  const user = await requireCleaner();
   const id = Number((await params).reservationId);
   if (!Number.isInteger(id)) notFound();
 
@@ -30,9 +30,15 @@ export default async function ExitInspectionPage({ params }: PageProps<"/menage/
   if (!r || r.status === "annulee") notFound();
 
   const back = (
-    <Link href="/menage" className="text-sm text-teal-700 hover:underline">
-      ← Départs
-    </Link>
+    user.role === "proprietaire" ? (
+      <Link href={`/proprio/etats-des-lieux/${r.id}`} className="text-sm text-teal-700 hover:underline">
+        ← État des lieux du séjour
+      </Link>
+    ) : (
+      <Link href="/menage" className="text-sm text-teal-700 hover:underline">
+        ← Départs
+      </Link>
+    )
   );
   const opensAt = exitOpensAt(r);
   if (isFuture(opensAt)) {
@@ -47,7 +53,7 @@ export default async function ExitInspectionPage({ params }: PageProps<"/menage/
     );
   }
 
-  const [items, photos] = await Promise.all([getActiveInventory(r.propertyId), getPhotos(r.id, "sortie")]);
+  const [items, photos] = await Promise.all([getActiveInventory(r.propertyId).then(withItemPhotos), getPhotos(r.id, "sortie")]);
   const entryHints = Object.fromEntries(
     r.inventoryChecks.map((c) => [c.itemId, { status: c.status, comment: c.comment }]),
   );
@@ -74,7 +80,7 @@ export default async function ExitInspectionPage({ params }: PageProps<"/menage/
       </header>
       <InventoryChecklist
         target={{ kind: "sortie", reservationId: r.id }}
-        items={items.map(({ id, category, name, expectedQty }) => ({ id, category, name, expectedQty }))}
+        items={items.map(({ id, category, name, expectedQty, photoUrl }) => ({ id, category, name, expectedQty, photoUrl }))}
         initialChecks={r.exitChecks.map(({ itemId, status, qty, comment }) => ({ itemId, status, qty, comment }))}
         photos={photos}
         locked={Boolean(r.exitSubmission)}

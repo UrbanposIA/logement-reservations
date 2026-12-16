@@ -22,6 +22,20 @@ model Property {
   houseInfoSections HouseInfoSection[]
   inventoryItems    InventoryItem[]
   inventoryFamilies InventoryCategory[]
+  photos            PropertyPhoto[]
+}
+
+// Photo du logement, montrée en galerie sur la page client. key = clé de lib/storage.ts.
+model PropertyPhoto {
+  id         Int      @id @default(autoincrement())
+  propertyId Int
+  property   Property @relation(fields: [propertyId], references: [id], onDelete: Cascade)
+  key        String
+  caption    String   @default("")
+  order      Int      @default(0)
+  createdAt  DateTime @default(now())
+
+  @@index([propertyId, order])
 }
 
 // Famille de l'inventaire (Vaisselle, Électroménager…), avec son ordre d'affichage.
@@ -109,13 +123,15 @@ model Reservation {
 // ---------- Partie client ----------
 
 // Une section de la page "Infos maison" (Arrivée, Piscine, Cuisine, Départ...).
-// body : texte simple ; une ligne qui commence par "- " devient une puce.
+// body : texte simple ; une ligne qui commence par "- " devient une puce ;
+// une ligne "![légende](clé)" affiche une image (clé de lib/storage.ts).
+// icon : "i:nom" = icône de la bibliothèque (lib/icons), sinon emoji (anciennes sections).
 model HouseInfoSection {
   id         Int      @id @default(autoincrement())
   propertyId Int
   property   Property @relation(fields: [propertyId], references: [id], onDelete: Cascade)
   title      String
-  icon       String? // emoji facultatif
+  icon       String? // "i:nom" ou emoji, facultatif
   body       String
   order      Int      @default(0)
   updatedAt  DateTime @updatedAt
@@ -132,6 +148,7 @@ model InventoryItem {
   expectedQty Int               @default(1)
   order       Int               @default(0)
   active      Boolean           @default(true)
+  photoKey    String? // imagette (clé de lib/storage.ts)
   checks      InventoryCheck[]
   exitChecks  ExitCheck[]
   photos      InspectionPhoto[]

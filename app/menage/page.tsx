@@ -4,7 +4,7 @@ import { requireCleaner } from "@/lib/auth";
 import { addDays, formatDayLong, toDayString, todayUTC } from "@/lib/dates";
 import { guests } from "@/lib/format";
 
-export const metadata = { title: "Départs" };
+export const metadata = { title: "États des lieux de sortie" };
 
 // Départs de J-7 à J+21 : la personne du ménage choisit le séjour et fait l'état des lieux de sortie.
 export default async function DeparturesPage() {
@@ -45,7 +45,10 @@ export default async function DeparturesPage() {
 
   return (
     <div className="space-y-5">
-      <h1 className="text-2xl font-semibold">Départs</h1>
+      <div>
+        <h1 className="text-2xl font-semibold">États des lieux de sortie</h1>
+        <p className="mt-1 text-sm text-stone-600">Choisissez le départ pour faire l&apos;état des lieux après le passage des clients.</p>
+      </div>
       <section className="card p-2">
         <h2 className="px-3 pt-2 text-sm font-semibold text-stone-700">À venir</h2>
         {upcoming.length === 0 ? <p className="p-3 text-sm text-stone-500">Aucun départ dans les 3 prochaines semaines.</p> : (

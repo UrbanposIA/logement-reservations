@@ -168,9 +168,9 @@ export async function saveProperty(_prev: FormState, fd: FormData): Promise<Form
   redirect("/proprio/logements");
 }
 
-// ---------------- Équipe (comptes ménage) ----------------
+// ---------------- Équipe (comptes propriétaire et ménage) ----------------
 
-export async function createCleaner(_prev: FormState, fd: FormData): Promise<FormState> {
+export async function createAccount(_prev: FormState, fd: FormData): Promise<FormState> {
   await requireOwner();
   const fail = (error: string): FormState => ({ error, values: { ...values(fd), password: "" }, n: Date.now() });
   const name = str(fd, "name", 100);
@@ -178,8 +178,9 @@ export async function createCleaner(_prev: FormState, fd: FormData): Promise<For
   const password = String(fd.get("password") ?? "");
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return fail("Adresse e-mail non valide.");
   if (password.length < 12) return fail("Le mot de passe doit faire au moins 12 caractères.");
+  const role = str(fd, "role", 20) === "proprietaire" ? "proprietaire" : "menage";
   if (await prisma.user.findUnique({ where: { email } })) return fail("Un compte existe déjà avec cet e-mail.");
-  await prisma.user.create({ data: { name, email, role: "menage", passwordHash: await hashPassword(password) } });
+  await prisma.user.create({ data: { name, email, role, passwordHash: await hashPassword(password) } });
   revalidatePath("/proprio/equipe");
   return { n: Date.now() };
 }
@@ -193,13 +194,13 @@ export async function setUserActive(userId: number, active: boolean) {
 }
 
 export async function resetPassword(_prev: FormState, fd: FormData): Promise<FormState> {
-  await requireOwner();
+  const me = await requireOwner();
   const userId = Number(fd.get("userId"));
   const password = String(fd.get("password") ?? "");
   if (password.length < 12) return { error: "Au moins 12 caractères.", n: Date.now() };
   const u = await prisma.user.findUnique({ where: { id: userId } });
-  // Seulement les comptes ménage (le propriétaire change le sien avec npm run create-user).
-  if (!u || u.role !== "menage") return { error: "Compte introuvable.", n: Date.now() };
+  // Tous les comptes sauf le sien (qui se change avec npm run create-user).
+  if (!u || u.id === me.id) return { error: "Compte introuvable.", n: Date.now() };
   await prisma.user.update({ where: { id: userId }, data: { passwordHash: await hashPassword(password) } });
   await prisma.session.deleteMany({ where: { userId } });
   revalidatePath("/proprio/equipe");

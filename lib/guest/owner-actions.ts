@@ -4,6 +4,8 @@
 import { revalidatePath } from "next/cache";
 import { prisma } from "@/lib/db";
 import { requireOwner } from "@/lib/auth";
+import { deletePhoto } from "@/lib/storage";
+import { imageKeys } from "@/lib/house-images";
 
 function str(fd: FormData, key: string, max = 5000) {
   return String(fd.get(key) ?? "").trim().slice(0, max);
@@ -48,24 +50,68 @@ export async function copyFromProperty(fd: FormData) {
 }
 
 // ---- Infos maison ----
-export async function saveSection(fd: FormData) {
-  await requireOwner();
-  const id = int(fd, "id", 0);
-  const data = {
-    title: str(fd, "title", 120) || "Sans titre",
-    icon: str(fd, "icon", 8) || null,
-    body: str(fd, "body", 10000),
-    order: int(fd, "order", 0),
+type Res<T = object> = ({ ok: true } & T) | { ok: false; error: string };
+export type SectionInput = { title: string; icon: string | null; body: string };
+
+function cleanSection(i: SectionInput) {
+  return {
+    title: i.title.replace(/\s+/g, " ").trim().slice(0, 120) || "Sans titre",
+    icon: (i.icon ?? "").trim().slice(0, 40) || null,
+    body: i.body.replace(/\r\n/g, "\n").trim().slice(0, 20000),
   };
-  if (id) await prisma.houseInfoSection.update({ where: { id }, data });
-  else await prisma.houseInfoSection.create({ data: { ...data, propertyId: await propertyIdFrom(fd) } });
-  revalidatePath("/proprio/maison");
 }
 
-export async function deleteSection(fd: FormData) {
+/** Supprime du stockage les images qui ne sont plus utilisées par aucune section. */
+async function purgeImages(keys: string[]) {
+  if (!keys.length) return;
+  const sections = await prisma.houseInfoSection.findMany({ select: { body: true } });
+  const used = new Set(sections.flatMap((s) => imageKeys(s.body)));
+  await Promise.all(keys.filter((k) => !used.has(k)).map((k) => deletePhoto(k).catch(() => {})));
+}
+
+export async function createSection(propertyId: number, input: SectionInput): Promise<Res<{ id: number }>> {
   await requireOwner();
-  await prisma.houseInfoSection.delete({ where: { id: int(fd, "id") } });
+  if (!(await prisma.property.findUnique({ where: { id: propertyId }, select: { id: true } }))) return { ok: false, error: "Logement introuvable." };
+  const last = await prisma.houseInfoSection.findFirst({ where: { propertyId }, orderBy: { order: "desc" } });
+  const s = await prisma.houseInfoSection.create({ data: { ...cleanSection(input), propertyId, order: (last?.order ?? 0) + 10 } });
   revalidatePath("/proprio/maison");
+  return { ok: true, id: s.id };
+}
+
+export async function updateSection(id: number, input: SectionInput): Promise<Res> {
+  await requireOwner();
+  const before = await prisma.houseInfoSection.findUnique({ where: { id } });
+  if (!before) return { ok: false, error: "Section introuvable." };
+  const data = cleanSection(input);
+  await prisma.houseInfoSection.update({ where: { id }, data });
+  const kept = new Set(imageKeys(data.body));
+  await purgeImages(imageKeys(before.body).filter((k) => !kept.has(k)));
+  revalidatePath("/proprio/maison");
+  return { ok: true };
+}
+
+export async function removeSection(id: number): Promise<Res> {
+  await requireOwner();
+  const s = await prisma.houseInfoSection.findUnique({ where: { id } });
+  if (!s) return { ok: true };
+  await prisma.houseInfoSection.delete({ where: { id } });
+  await purgeImages(imageKeys(s.body));
+  revalidatePath("/proprio/maison");
+  return { ok: true };
+}
+
+export async function reorderSections(propertyId: number, ids: number[]): Promise<Res> {
+  await requireOwner();
+  await prisma.$transaction(ids.map((id, i) => prisma.houseInfoSection.updateMany({ where: { id, propertyId }, data: { order: (i + 1) * 10 } })));
+  revalidatePath("/proprio/maison");
+  return { ok: true };
+}
+
+/** Images dont l'envoi a réussi mais que le propriétaire n'a finalement pas gardées (édition annulée). */
+export async function discardSectionImages(keys: string[]): Promise<Res> {
+  await requireOwner();
+  await purgeImages(keys.filter((k) => k.startsWith("maison/")));
+  return { ok: true };
 }
 
 // ---- Inventaire ----
