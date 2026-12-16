@@ -28,21 +28,42 @@ const uploadDir = () => path.resolve(process.env.UPLOAD_DIR || "uploads");
 // Secret de signature des URL locales (stable entre redémarrages).
 const secret = () => process.env.PHOTO_URL_SECRET || createHash("sha256").update("photos:" + (process.env.DATABASE_URL ?? "")).digest("hex");
 
+const isHeic = (type: string, name = "") => /^image\/hei[cf]$/.test(type) || /\.hei[cf]$/i.test(name);
+
+/**
+ * Convertit une photo HEIC/HEIF (format des iPhone) en JPEG.
+ * Seul Safari sait afficher le HEIC : envoyée telle quelle, la photo reste invisible ailleurs.
+ */
+export async function heicToJpeg(bytes: Buffer): Promise<Buffer> {
+  const { default: convert } = await import("heic-convert");
+  const out = await convert({ buffer: bytes, format: "JPEG", quality: 0.82 });
+  return Buffer.from(out as ArrayBuffer);
+}
+
 /**
  * Enregistre une photo et renvoie sa clé (à stocker en base).
  * prefix : ex. "reservations/12/entree" (lettres, chiffres, - _ /).
  */
 export async function savePhoto(file: File, prefix: string): Promise<string> {
-  const ext = TYPES[file.type];
+  const heic = isHeic(file.type, file.name);
+  const ext = heic ? "jpg" : TYPES[file.type];
   if (!ext) throw new Error("Format non accepté (JPEG, PNG, WebP ou HEIC).");
   if (file.size > MAX_BYTES) throw new Error("Photo trop lourde (5 Mo maximum).");
+  const type = heic ? "image/jpeg" : file.type;
   const safePrefix = prefix.replace(/[^a-zA-Z0-9/_-]/g, "").replace(/\/+/g, "/").replace(/^\/|\/$/g, "") || "divers";
   const key = `${safePrefix}/${randomUUID()}.${ext}`;
-  const bytes = Buffer.from(await file.arrayBuffer());
+  let bytes: Buffer = Buffer.from(await file.arrayBuffer());
+  if (heic) {
+    try {
+      bytes = await heicToJpeg(bytes);
+    } catch {
+      throw new Error("Photo HEIC illisible. Essayez de l'envoyer en JPEG.");
+    }
+  }
 
   const client = sb();
   if (client) {
-    const { error } = await client.storage.from(BUCKET).upload(key, bytes, { contentType: file.type, upsert: false });
+    const { error } = await client.storage.from(BUCKET).upload(key, bytes, { contentType: type, upsert: false });
     if (error) throw new Error("Envoi de la photo impossible : " + error.message);
   } else {
     const dest = path.join(uploadDir(), key);
@@ -100,6 +121,30 @@ export async function readPhoto(key: string): Promise<{ bytes: Uint8Array; type:
   } catch {
     return null;
   }
+}
+
+/**
+ * Réenregistre en JPEG une photo HEIC déjà stockée et renvoie sa nouvelle clé
+ * (l'ancienne est supprimée). Renvoie null si la photo n'est pas HEIC ou illisible.
+ */
+export async function convertStoredHeic(key: string): Promise<string | null> {
+  if (!isHeic("", key)) return null;
+  const photo = await readPhoto(key);
+  if (!photo) return null;
+  const jpeg = await heicToJpeg(Buffer.from(photo.bytes)).catch(() => null);
+  if (!jpeg) return null;
+  const next = key.replace(/\.hei[cf]$/i, ".jpg");
+  const client = sb();
+  if (client) {
+    const { error } = await client.storage.from(BUCKET).upload(next, jpeg, { contentType: "image/jpeg", upsert: true });
+    if (error) return null;
+  } else {
+    const dest = path.join(/*turbopackIgnore: true*/ uploadDir(), next);
+    await mkdir(path.dirname(dest), { recursive: true });
+    await writeFile(dest, jpeg);
+  }
+  await deletePhoto(key);
+  return next;
 }
 
 /** Supprime une photo (ignore une photo déjà absente). */

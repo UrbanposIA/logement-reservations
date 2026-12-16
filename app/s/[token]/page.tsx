@@ -11,6 +11,7 @@ import { RichText } from "@/components/guest/RichText";
 import { InventoryChecklist } from "@/components/guest/InventoryChecklist";
 import { GuestMessages } from "@/components/guest/GuestMessages";
 import { Gallery } from "@/components/guest/Gallery";
+import { AddressCard } from "@/components/guest/AddressCard";
 import { SectionIcon } from "@/lib/icons";
 
 // Page privée : jamais indexée, rendue à chaque requête, pas de référent transmis.
@@ -91,6 +92,8 @@ export default async function GuestPage({ params, searchParams }: PageProps<"/s/
           </p>
         )}
       </header>
+
+      {property.address.trim() && <AddressCard name={brand.name} address={property.address.trim()} routeLabel={t.route} />}
 
       {gallery.length > 0 && (
         <section aria-label={t.photosAria} className="mb-10">

@@ -1,11 +1,13 @@
 import { prisma } from "@/lib/db";
 import { requireOwner } from "@/lib/auth";
-import { getPropertyGallery } from "@/lib/guest/data";
+import { getPropertyGallery, repairHeicGallery } from "@/lib/guest/data";
 import PropertyForm from "./PropertyForm";
 import PropertyPhotos from "./PropertyPhotos";
 import DeletePropertyButton from "./DeletePropertyButton";
 
 export const metadata = { title: "Logements" };
+// La conversion des anciennes photos HEIC peut prendre quelques secondes.
+export const maxDuration = 60;
 
 export default async function PropertiesPage() {
   await requireOwner();
@@ -13,6 +15,7 @@ export default async function PropertiesPage() {
     orderBy: { id: "asc" },
     include: { _count: { select: { reservations: true } } },
   });
+  for (const p of properties) await repairHeicGallery(p.id);
   const galleries = await Promise.all(properties.map((p) => getPropertyGallery(p.id)));
   return (
     <div className="mx-auto max-w-4xl space-y-5">

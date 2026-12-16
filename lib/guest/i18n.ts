@@ -91,6 +91,7 @@ const fr = {
   signClear: "Effacer et recommencer",
   signAria: "Cadre de signature",
   previewBanner: "Aperçu : rien ne peut être modifié ici.",
+  route: "Itinéraire avec :",
 };
 
 export type GuestText = typeof fr;
@@ -161,6 +162,7 @@ const en: GuestText = {
   signClear: "Clear and start again",
   signAria: "Signature box",
   previewBanner: "Preview: nothing can be changed here.",
+  route: "Directions with:",
 };
 
 const nl: GuestText = {
@@ -229,6 +231,7 @@ const nl: GuestText = {
   signClear: "Wissen en opnieuw beginnen",
   signAria: "Handtekeningkader",
   previewBanner: "Voorbeeld: hier kan niets gewijzigd worden.",
+  route: "Route via:",
 };
 
 export const GUEST_TEXT: Record<Lang, GuestText> = { fr, en, nl };
