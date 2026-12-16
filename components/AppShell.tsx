@@ -5,6 +5,8 @@ import { usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
 import { House, LogOut, Menu, X } from "lucide-react";
 import { NAV_ICONS } from "@/lib/icons";
+import { InstallHelp } from "@/components/pwa/InstallHelp";
+import { APP_INSTALL_TEXT } from "@/lib/pwa/install-text";
 
 export type NavLink = {
   href: string;
@@ -95,10 +97,12 @@ export default function AppShell({
         <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-teal-100 text-sm font-semibold uppercase text-teal-800">
           {(user.name || user.email).slice(0, 1)}
         </span>
-        <div className="min-w-0">
+        <div className="min-w-0 flex-1">
           <div className="truncate text-sm font-medium">{user.name || user.email}</div>
           <div className="truncate text-xs text-stone-500">{user.roleLabel}</div>
         </div>
+        {/* Installer l'app sur l'écran d'accueil (cachée une fois installée). */}
+        <InstallHelp t={APP_INSTALL_TEXT} variant="icon" />
       </div>
       <form action={logout}>
         <button className="flex w-full cursor-pointer items-center justify-center gap-2 rounded-xl border border-stone-300 bg-white px-3 py-2 text-sm font-medium text-stone-700 shadow-sm transition hover:border-red-200 hover:bg-red-50 hover:text-red-700">

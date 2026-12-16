@@ -195,11 +195,11 @@ export default async function SettingsPage({ searchParams }: PageProps<"/proprio
         </form>
         <div id="telephone" className="scroll-mt-4 space-y-3 border-t border-stone-100 pt-4">
           <div>
-            <h3 className="font-medium">Sur votre téléphone</h3>
+            <h3 className="font-medium">Alertes sur votre téléphone</h3>
             <p className="mt-1 text-sm text-stone-600">
-              Installez l&apos;app sur l&apos;écran d&apos;accueil et recevez une alerte pour chaque case cochée ci-dessus.
-              À faire sur chaque téléphone. Le ménage reçoit aussi les messages des clients s&apos;il a le droit d&apos;y
-              répondre.
+              Une alerte pour chaque case cochée ci-dessus. À activer sur chaque téléphone. Sur iPhone, installez
+              d&apos;abord l&apos;app (icône à côté de votre nom, en bas du menu). Le ménage reçoit aussi les messages
+              des clients s&apos;il a le droit d&apos;y répondre.
             </p>
           </div>
           <PhoneSetup vapidKey={vapidPublicKey()} devices={devices} />

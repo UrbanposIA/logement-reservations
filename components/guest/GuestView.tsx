@@ -75,7 +75,7 @@ export function GuestView({
               .join(" · ")}
           </p>
         )}
-        {!readOnly && <InstallHelp t={t.install} className="mt-6" />}
+        <InstallHelp t={t.install} className="mt-6" />
       </header>
 
       {property.address.trim() && <AddressCard name={brand.name} address={property.address.trim()} routeLabel={t.route} />}
