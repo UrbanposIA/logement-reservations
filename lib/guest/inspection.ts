@@ -6,6 +6,7 @@ import "server-only";
 import { prisma } from "@/lib/db";
 import { deletePhoto, savePhoto } from "@/lib/storage";
 import { CHECK_STATUSES, type CheckStatus } from "@/lib/guest/format";
+import { syncAnomaly } from "@/lib/guest/anomalies";
 
 export type Phase = "entree" | "sortie";
 export type Result = { ok: true } | { ok: false; error: string };
@@ -51,6 +52,7 @@ export async function saveCheckFor(phase: Phase, r: Res, input: CheckInput, user
       update: { ...data, userId },
     });
   }
+  await syncAnomaly(phase, r, item.id, data.status, comment);
   return { ok: true };
 }
 
@@ -109,6 +111,12 @@ export async function addPhotoFor(
     const item = await prisma.inventoryItem.findFirst({ where: { id: itemId, propertyId: r.propertyId } });
     if (!item) itemId = null;
   }
+  const anomalyId: number | null = Number(fd.get("anomalyId")) || null;
+  if (anomalyId) {
+    const a = await prisma.anomaly.findFirst({ where: { id: anomalyId, reservationId: r.id, phase } });
+    if (!a) return { ok: false, error: "Signalement introuvable." };
+    itemId = a.itemId;
+  }
 
   let key: string;
   try {
@@ -116,7 +124,7 @@ export async function addPhotoFor(
   } catch (e) {
     return { ok: false, error: e instanceof Error ? e.message : "Envoi de la photo impossible." };
   }
-  const photo = await prisma.inspectionPhoto.create({ data: { reservationId: r.id, phase, itemId, userId, key } });
+  const photo = await prisma.inspectionPhoto.create({ data: { reservationId: r.id, phase, itemId, anomalyId, userId, key } });
   return { ok: true, id: photo.id };
 }
 

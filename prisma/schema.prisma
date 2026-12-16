@@ -14,15 +14,16 @@ datasource db {
 
 // Un logement. Une seule maison pour l'instant, mais tout est rattaché à un logement.
 model Property {
-  id                Int                @id @default(autoincrement())
+  id                Int                 @id @default(autoincrement())
   name              String
-  address           String             @default("")
-  createdAt         DateTime           @default(now())
+  address           String              @default("")
+  createdAt         DateTime            @default(now())
   reservations      Reservation[]
   houseInfoSections HouseInfoSection[]
   inventoryItems    InventoryItem[]
   inventoryFamilies InventoryCategory[]
   photos            PropertyPhoto[]
+  anomalies         Anomaly[]
 }
 
 // Photo du logement, montrée en galerie sur la page client. key = clé de lib/storage.ts.
@@ -62,9 +63,11 @@ model User {
   sessions     Session[]
 
   // Partie client : états des lieux de sortie faits par cette personne
-  exitChecks      ExitCheck[]
-  exitSubmissions ExitSubmission[]
-  photos          InspectionPhoto[]
+  exitChecks        ExitCheck[]
+  exitSubmissions   ExitSubmission[]
+  photos            InspectionPhoto[]
+  closedExits       ExitSubmission[]  @relation("ExitClosedBy")
+  resolvedAnomalies Anomaly[]         @relation("AnomalyResolvedBy")
 }
 
 model Session {
@@ -115,6 +118,7 @@ model Reservation {
   exitChecks          ExitCheck[]
   exitSubmission      ExitSubmission?
   inspectionPhotos    InspectionPhoto[]
+  anomalies           Anomaly[]
 
   @@index([propertyId, checkIn, checkOut])
   @@index([clientId])
@@ -152,6 +156,7 @@ model InventoryItem {
   checks      InventoryCheck[]
   exitChecks  ExitCheck[]
   photos      InspectionPhoto[]
+  anomalies   Anomaly[]
 }
 
 // Ce que le client a constaté pour un élément, pendant son état des lieux.
@@ -175,6 +180,7 @@ model InventorySubmission {
   reservationId  Int         @unique
   reservation    Reservation @relation(fields: [reservationId], references: [id], onDelete: Cascade)
   signatureName  String
+  signatureKey   String? // signature dessinée (image PNG, clé de lib/storage.ts)
   generalComment String?
   submittedAt    DateTime    @default(now())
 }
@@ -217,7 +223,16 @@ model ExitSubmission {
   userId         Int?
   user           User?       @relation(fields: [userId], references: [id], onDelete: SetNull)
   generalComment String?
+  signatureName  String? // nom de la personne du ménage qui signe
+  signatureKey   String? // signature dessinée (image PNG)
   submittedAt    DateTime    @default(now())
+
+  // Clôture par le propriétaire (après relecture de la sortie)
+  closedAt          DateTime?
+  closedById        Int?
+  closedBy          User?     @relation("ExitClosedBy", fields: [closedById], references: [id], onDelete: SetNull)
+  closingNote       String?
+  ownerSignatureKey String?
 }
 
 // Photo d'un état des lieux, d'entrée (client) ou de sortie (ménage).
@@ -231,8 +246,38 @@ model InspectionPhoto {
   item          InventoryItem? @relation(fields: [itemId], references: [id], onDelete: SetNull)
   userId        Int? // vide pour une photo du client
   user          User?          @relation(fields: [userId], references: [id], onDelete: SetNull)
+  anomalyId     Int? // photo d'un problème signalé hors inventaire
+  anomaly       Anomaly?       @relation(fields: [anomalyId], references: [id], onDelete: Cascade)
   key           String
   createdAt     DateTime       @default(now())
 
+  @@index([reservationId, phase])
+}
+
+// Anomalie : objet manquant ou abîmé (créée automatiquement depuis l'état des lieux),
+// ou autre problème signalé librement (itemId vide). Alerte pour le propriétaire tant qu'elle est ouverte.
+model Anomaly {
+  id            Int               @id @default(autoincrement())
+  reservationId Int
+  reservation   Reservation       @relation(fields: [reservationId], references: [id], onDelete: Cascade)
+  propertyId    Int
+  property      Property          @relation(fields: [propertyId], references: [id], onDelete: Cascade)
+  phase         String // "entree" | "sortie"
+  itemId        Int?
+  item          InventoryItem?    @relation(fields: [itemId], references: [id], onDelete: SetNull)
+  kind          String // "manquant" | "abime" | "autre"
+  title         String            @default("") // pour un problème hors inventaire
+  comment       String?
+  status        String            @default("ouverte") // ouverte | traitee
+  resolution    String?
+  resolvedAt    DateTime?
+  resolvedById  Int?
+  resolvedBy    User?             @relation("AnomalyResolvedBy", fields: [resolvedById], references: [id], onDelete: SetNull)
+  createdAt     DateTime          @default(now())
+  updatedAt     DateTime          @updatedAt
+  photos        InspectionPhoto[]
+
+  @@index([status, createdAt])
+  @@index([propertyId, createdAt])
   @@index([reservationId, phase])
 }

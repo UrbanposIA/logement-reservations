@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState, useTransition } from "react";
+import { useEffect, useMemo, useState, useTransition } from "react";
 import {
   deleteEntryPhoto,
   markCategoryOk,
@@ -10,18 +10,22 @@ import {
 } from "@/lib/guest/actions";
 import {
   deleteExitPhoto,
+  deleteExitProblem,
   markExitCategoryOk,
+  reportExitProblem,
   saveExitCheck,
   submitExit,
   uploadExitPhoto,
 } from "@/lib/guest/exit-actions";
 import { STATUS_LABELS, type CheckStatus } from "@/lib/guest/format";
 import { PhotoStrip, type Photo } from "@/components/guest/PhotoStrip";
+import { SignaturePad } from "@/components/SignaturePad";
 
 type Item = { id: number; category: string; name: string; expectedQty: number; photoUrl?: string | null };
 type Check = { itemId: number; status: string; qty: number | null; comment: string | null };
 type Target = { kind: "entree"; token: string } | { kind: "sortie"; reservationId: number };
 type CheckInput = { itemId: number; status: CheckStatus; qty: number | null; comment: string | null };
+export type Problem = { id: number; title: string; comment: string | null };
 
 /** Les mêmes opérations, pour le client (lien) ou pour le ménage (compte). */
 function api(t: Target) {
@@ -47,6 +51,8 @@ const BUTTONS: { status: CheckStatus; label: string; on: string }[] = [
   { status: "abime", label: "Abîmé", on: "bg-rose-600 text-white border-rose-600" },
 ];
 
+const MODE_KEY = "edl-mode";
+
 export function InventoryChecklist({
   target,
   items,
@@ -54,6 +60,8 @@ export function InventoryChecklist({
   photos,
   locked,
   entryHints,
+  problems = [],
+  defaultSignatureName = "",
 }: {
   target: Target;
   items: Item[];
@@ -62,6 +70,9 @@ export function InventoryChecklist({
   locked: boolean;
   /** Sortie : ce que le client avait signalé à l'entrée, par élément. */
   entryHints?: Record<number, { status: string; comment: string | null }>;
+  /** Sortie : problèmes hors inventaire déjà signalés. */
+  problems?: Problem[];
+  defaultSignatureName?: string;
 }) {
   const a = useMemo(() => api(target), [target]);
   const isEntry = target.kind === "entree";
@@ -71,6 +82,21 @@ export function InventoryChecklist({
   const [error, setError] = useState<string | null>(null);
   const [done, setDone] = useState(locked);
   const [pending, startTransition] = useTransition();
+  const [signature, setSignature] = useState<string | null>(null);
+
+  // Sortie : mode « pièce par pièce » (une famille par écran, gros boutons) ou liste complète.
+  const [mode, setMode] = useState<"pieces" | "liste">(isEntry ? "liste" : "pieces");
+  const [step, setStep] = useState(0);
+  useEffect(() => {
+    if (isEntry) return;
+    const saved = localStorage.getItem(MODE_KEY);
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- préférence lue après le rendu serveur
+    if (saved === "liste" || saved === "pieces") setMode(saved);
+  }, [isEntry]);
+  function changeMode(m: "pieces" | "liste") {
+    setMode(m);
+    localStorage.setItem(MODE_KEY, m);
+  }
 
   const groups = useMemo(() => {
     const m = new Map<string, Item[]>();
@@ -84,7 +110,14 @@ export function InventoryChecklist({
   const checkedCount = items.filter((it) => checks[it.id]).length;
   const issues = items.filter((it) => checks[it.id] && checks[it.id].status !== "ok");
   const readOnly = done || locked;
-  const photosFor = (itemId: number | null) => photos.filter((p) => p.itemId === itemId);
+  const photosFor = (itemId: number | null) => photos.filter((p) => p.itemId === itemId && !p.anomalyId);
+  const stepper = !isEntry && mode === "pieces" && !readOnly;
+  const lastStep = groups.length; // écran final : photos, problèmes, validation
+
+  function goTo(s: number) {
+    setStep(Math.max(0, Math.min(lastStep, s)));
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  }
 
   function update(itemId: number, patch: Partial<Check>, persist = true) {
     const prev: Check | undefined = checks[itemId];
@@ -117,6 +150,7 @@ export function InventoryChecklist({
 
   function allOk(category: string, catItems: Item[]) {
     const missing = catItems.filter((it) => !checks[it.id]);
+    if (missing.length === 0) return;
     setChecks((c) => {
       const copy = { ...c };
       for (const it of missing) copy[it.id] = { itemId: it.id, status: "ok", qty: null, comment: null };
@@ -139,22 +173,321 @@ export function InventoryChecklist({
     return <p className="text-stone-500">L&apos;inventaire de ce logement n&apos;a pas encore été préparé.</p>;
   }
 
+  const itemRow = (it: Item, big: boolean) => {
+    const c = checks[it.id];
+    const hint = entryHints?.[it.id];
+    return (
+      <li key={it.id} className={big ? "px-4 py-4" : "px-4 py-3"}>
+        <div className={big ? "space-y-3" : "flex flex-wrap items-center justify-between gap-2"}>
+          <span className="flex items-center gap-3">
+            {it.photoUrl && (
+              <a href={it.photoUrl} target="_blank" rel="noreferrer" className="shrink-0">
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img
+                  src={it.photoUrl}
+                  alt={it.name}
+                  loading="lazy"
+                  className={`${big ? "h-14 w-14" : "h-11 w-11"} rounded-lg border border-stone-200 object-cover`}
+                />
+              </a>
+            )}
+            <span className={big ? "text-base font-medium" : ""}>
+              {it.name}
+              {it.expectedQty > 1 && <span className="font-normal text-stone-500"> × {it.expectedQty}</span>}
+              {hint && hint.status !== "ok" && (
+                <span className="block text-xs font-normal text-amber-700">
+                  Signalé à l&apos;entrée : {STATUS_LABELS[hint.status] ?? hint.status}
+                  {hint.comment ? ` (« ${hint.comment} »)` : ""}
+                </span>
+              )}
+            </span>
+          </span>
+          <div className={big ? "grid grid-cols-3 gap-2" : "flex gap-1"} role="group" aria-label={`État : ${it.name}`}>
+            {BUTTONS.map((b) => (
+              <button
+                key={b.status}
+                type="button"
+                disabled={readOnly}
+                aria-pressed={c?.status === b.status}
+                onClick={() => update(it.id, { status: b.status })}
+                className={`border transition disabled:opacity-60 ${
+                  big ? "h-12 rounded-xl text-sm font-medium" : "rounded-full px-3 py-1 text-xs"
+                } ${c?.status === b.status ? b.on : "border-stone-300 bg-white text-stone-700"}`}
+              >
+                {b.label}
+              </button>
+            ))}
+          </div>
+        </div>
+        {c && c.status !== "ok" && (
+          <div className="mt-2 space-y-2">
+            <div className="flex flex-wrap gap-2">
+              {c.status === "manquant" && it.expectedQty > 1 && (
+                <label className="flex items-center gap-1 text-sm">
+                  Présents :
+                  <input
+                    type="number"
+                    inputMode="numeric"
+                    min={0}
+                    max={it.expectedQty}
+                    disabled={readOnly}
+                    value={c.qty ?? ""}
+                    onChange={(e) => update(it.id, { qty: e.target.value === "" ? null : Number(e.target.value) }, false)}
+                    onBlur={() => update(it.id, {})}
+                    className="w-16 rounded-lg border border-stone-300 px-2 py-1"
+                  />
+                </label>
+              )}
+              <input
+                type="text"
+                placeholder={isEntry ? "Précisez (facultatif)" : "Que s'est-il passé ? (facultatif)"}
+                disabled={readOnly}
+                value={c.comment ?? ""}
+                maxLength={500}
+                onChange={(e) => update(it.id, { comment: e.target.value }, false)}
+                onBlur={() => update(it.id, {})}
+                className="min-w-0 flex-1 rounded-lg border border-stone-300 px-2 py-1 text-sm"
+              />
+            </div>
+            <PhotoStrip
+              photos={photosFor(it.id)}
+              readOnly={readOnly}
+              label="Photo"
+              onUpload={uploadFor(it.id)}
+              onDelete={a.remove}
+            />
+          </div>
+        )}
+      </li>
+    );
+  };
+
+  const groupSection = ([category, catItems]: [string, Item[]], big: boolean) => (
+    <section key={category} className="rounded-2xl border border-stone-200 bg-white">
+      <header className="flex items-center justify-between gap-2 border-b border-stone-100 px-4 py-3">
+        <h3 className={big ? "text-lg font-semibold" : "font-semibold"}>{category}</h3>
+        {!readOnly && !big && catItems.some((it) => !checks[it.id]) && (
+          <button
+            type="button"
+            onClick={() => allOk(category, catItems)}
+            className="rounded-full border border-stone-300 px-3 py-1 text-xs hover:bg-stone-100"
+          >
+            Tout est OK
+          </button>
+        )}
+      </header>
+      <ul className="divide-y divide-stone-100">{catItems.map((it) => itemRow(it, big))}</ul>
+    </section>
+  );
+
+  const generalPhotos = (
+    <section className="space-y-2 rounded-2xl border border-stone-200 bg-white p-4">
+      <h3 className="font-semibold">Photos générales</h3>
+      {!readOnly && (
+        <p className="text-sm text-stone-600">
+          {isEntry
+            ? "Facultatif : une photo de chaque pièce à votre arrivée, ou de tout ce qui vous semble utile."
+            : "Facultatif : une photo de chaque pièce après le départ."}
+        </p>
+      )}
+      <PhotoStrip photos={photosFor(null)} readOnly={readOnly} onUpload={uploadFor(null)} onDelete={a.remove} />
+      {readOnly && photosFor(null).length === 0 && <p className="text-sm text-stone-500">Aucune photo.</p>}
+    </section>
+  );
+
+  const submitForm = !readOnly && (
+    <form
+      className="space-y-3 rounded-2xl border border-stone-200 bg-white p-4"
+      action={(fd) => {
+        startTransition(async () => {
+          const generalComment = String(fd.get("generalComment") ?? "");
+          const signatureName = String(fd.get("signatureName") ?? "");
+          if (!signature) {
+            setError("Signez dans le cadre pour valider.");
+            return;
+          }
+          const res =
+            target.kind === "entree"
+              ? await submitInventory(target.token, { signatureName, signature, generalComment })
+              : await submitExit(target.reservationId, { signatureName, signature, generalComment });
+          if (res.ok) {
+            setDone(true);
+            setError(null);
+          } else setError(res.error);
+        });
+      }}
+    >
+      <h3 className="font-semibold">Valider et signer</h3>
+      <p className="text-sm text-stone-600">
+        Une fois validé, l&apos;état des lieux est envoyé au propriétaire et ne peut plus être modifié.
+      </p>
+      <textarea
+        name="generalComment"
+        rows={2}
+        maxLength={2000}
+        placeholder="Remarque générale (facultatif)"
+        className="w-full rounded-lg border border-stone-300 px-3 py-2 text-sm"
+      />
+      <input
+        name="signatureName"
+        required
+        minLength={2}
+        maxLength={120}
+        defaultValue={defaultSignatureName}
+        placeholder="Votre nom"
+        autoComplete="name"
+        className="w-full rounded-lg border border-stone-300 px-3 py-2 text-sm"
+      />
+      <SignaturePad onChange={setSignature} disabled={pending} />
+      <button
+        type="submit"
+        disabled={pending || checkedCount < items.length || !signature}
+        className="w-full rounded-full bg-stone-900 px-4 py-3 text-white disabled:opacity-40"
+      >
+        {checkedCount < items.length
+          ? `Encore ${items.length - checkedCount} élément(s) à vérifier`
+          : !signature
+            ? "Signez pour valider"
+            : pending
+              ? "Envoi…"
+              : "Valider et envoyer"}
+      </button>
+    </form>
+  );
+
+  const problemsSection = !isEntry && (
+    <ProblemReports
+      reservationId={(target as { reservationId: number }).reservationId}
+      initial={problems}
+      photos={photos}
+      readOnly={readOnly}
+      onUpload={a.upload}
+      onDelete={a.remove}
+    />
+  );
+
+  const progress = (
+    <div className="sticky top-14 z-10 -mx-4 bg-stone-50/95 px-4 py-2 backdrop-blur lg:top-0">
+      <div className="flex items-center justify-between text-sm">
+        <span>
+          {checkedCount} / {items.length} vérifiés
+        </span>
+        {issues.length > 0 && <span className="text-amber-700">{issues.length} remarque(s)</span>}
+      </div>
+      <div className="mt-1 h-2 overflow-hidden rounded-full bg-stone-200">
+        <div className="h-full bg-emerald-600 transition-all" style={{ width: `${(checkedCount / items.length) * 100}%` }} />
+      </div>
+      {stepper && (
+        <div className="-mx-1 mt-2 flex gap-1.5 overflow-x-auto pb-1">
+          {groups.map(([category, catItems], i) => {
+            const complete = catItems.every((it) => checks[it.id]);
+            const hasIssue = catItems.some((it) => checks[it.id] && checks[it.id].status !== "ok");
+            return (
+              <button
+                key={category}
+                type="button"
+                onClick={() => goTo(i)}
+                className={`shrink-0 rounded-full px-3 py-1 text-xs ring-1 ${
+                  i === step
+                    ? "bg-stone-900 text-white ring-stone-900"
+                    : complete
+                      ? hasIssue
+                        ? "bg-amber-50 text-amber-800 ring-amber-200"
+                        : "bg-emerald-50 text-emerald-800 ring-emerald-200"
+                      : "bg-white text-stone-600 ring-stone-200"
+                }`}
+              >
+                {complete && "✓ "}
+                {category}
+              </button>
+            );
+          })}
+          <button
+            type="button"
+            onClick={() => goTo(lastStep)}
+            className={`shrink-0 rounded-full px-3 py-1 text-xs ring-1 ${
+              step === lastStep ? "bg-stone-900 text-white ring-stone-900" : "bg-white text-stone-600 ring-stone-200"
+            }`}
+          >
+            Valider
+          </button>
+        </div>
+      )}
+    </div>
+  );
+
+  const modeSwitch = !isEntry && !readOnly && (
+    <div className="flex gap-1 rounded-full bg-stone-100 p-1 text-sm">
+      {(["pieces", "liste"] as const).map((m) => (
+        <button
+          key={m}
+          type="button"
+          onClick={() => changeMode(m)}
+          className={`flex-1 rounded-full px-3 py-1.5 ${mode === m ? "bg-white font-medium shadow-sm" : "text-stone-600"}`}
+        >
+          {m === "pieces" ? "Pièce par pièce" : "Liste complète"}
+        </button>
+      ))}
+    </div>
+  );
+
+  if (stepper) {
+    const current = groups[step];
+    const remaining = current ? current[1].filter((it) => !checks[it.id]).length : 0;
+    return (
+      <div className="space-y-4">
+        {modeSwitch}
+        {progress}
+        {current ? (
+          groupSection(current, true)
+        ) : (
+          <>
+            {generalPhotos}
+            {problemsSection}
+            {submitForm}
+          </>
+        )}
+        {error && <p className="text-sm text-rose-700">{error}</p>}
+        {current && (
+          <div className="sticky bottom-0 -mx-4 flex gap-2 border-t border-stone-200 bg-stone-50/95 px-4 py-3 backdrop-blur">
+            <button
+              type="button"
+              onClick={() => goTo(step - 1)}
+              disabled={step === 0}
+              className="h-12 rounded-xl border border-stone-300 bg-white px-4 text-sm disabled:opacity-40"
+            >
+              ←
+            </button>
+            {remaining > 0 ? (
+              <button
+                type="button"
+                onClick={() => {
+                  allOk(current[0], current[1]);
+                  goTo(step + 1);
+                }}
+                className="h-12 flex-1 rounded-xl bg-emerald-600 text-sm font-medium text-white"
+              >
+                Le reste est OK ({remaining}) → suivant
+              </button>
+            ) : (
+              <button
+                type="button"
+                onClick={() => goTo(step + 1)}
+                className="h-12 flex-1 rounded-xl bg-stone-900 text-sm font-medium text-white"
+              >
+                {step + 1 < groups.length ? `Suivant : ${groups[step + 1][0]} →` : "Terminer →"}
+              </button>
+            )}
+          </div>
+        )}
+      </div>
+    );
+  }
+
   return (
     <div className="space-y-6">
-      <div className="sticky top-14 z-10 -mx-4 bg-stone-50/95 px-4 py-2 backdrop-blur">
-        <div className="flex items-center justify-between text-sm">
-          <span>
-            {checkedCount} / {items.length} vérifiés
-          </span>
-          {issues.length > 0 && <span className="text-amber-700">{issues.length} remarque(s)</span>}
-        </div>
-        <div className="mt-1 h-2 overflow-hidden rounded-full bg-stone-200">
-          <div
-            className="h-full bg-emerald-600 transition-all"
-            style={{ width: `${(checkedCount / items.length) * 100}%` }}
-          />
-        </div>
-      </div>
+      {modeSwitch}
+      {progress}
 
       {readOnly && (
         <div className="rounded-xl border border-emerald-200 bg-emerald-50 p-4 text-emerald-900">
@@ -164,176 +497,138 @@ export function InventoryChecklist({
         </div>
       )}
 
-      {groups.map(([category, catItems]) => (
-        <section key={category} className="rounded-2xl border border-stone-200 bg-white">
-          <header className="flex items-center justify-between gap-2 border-b border-stone-100 px-4 py-3">
-            <h3 className="font-semibold">{category}</h3>
-            {!readOnly && catItems.some((it) => !checks[it.id]) && (
-              <button
-                type="button"
-                onClick={() => allOk(category, catItems)}
-                className="rounded-full border border-stone-300 px-3 py-1 text-xs hover:bg-stone-100"
-              >
-                Tout est OK
-              </button>
-            )}
-          </header>
-          <ul className="divide-y divide-stone-100">
-            {catItems.map((it) => {
-              const c = checks[it.id];
-              const hint = entryHints?.[it.id];
-              return (
-                <li key={it.id} className="px-4 py-3">
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <span className="flex items-center gap-3">
-                      {it.photoUrl && (
-                        <a href={it.photoUrl} target="_blank" rel="noreferrer" className="shrink-0">
-                          {/* eslint-disable-next-line @next/next/no-img-element */}
-                          <img src={it.photoUrl} alt={it.name} loading="lazy" className="h-11 w-11 rounded-lg border border-stone-200 object-cover" />
-                        </a>
-                      )}
-                      <span>
-                        {it.name}
-                        {it.expectedQty > 1 && <span className="text-stone-500"> × {it.expectedQty}</span>}
-                        {hint && hint.status !== "ok" && (
-                          <span className="block text-xs text-amber-700">
-                            Signalé à l&apos;entrée : {STATUS_LABELS[hint.status] ?? hint.status}
-                            {hint.comment ? ` (« ${hint.comment} »)` : ""}
-                          </span>
-                        )}
-                      </span>
-                    </span>
-                    <div className="flex gap-1" role="group" aria-label={`État : ${it.name}`}>
-                      {BUTTONS.map((b) => (
-                        <button
-                          key={b.status}
-                          type="button"
-                          disabled={readOnly}
-                          aria-pressed={c?.status === b.status}
-                          onClick={() => update(it.id, { status: b.status })}
-                          className={`rounded-full border px-3 py-1 text-xs transition disabled:opacity-60 ${
-                            c?.status === b.status ? b.on : "border-stone-300 bg-white text-stone-700"
-                          }`}
-                        >
-                          {b.label}
-                        </button>
-                      ))}
-                    </div>
-                  </div>
-                  {c && c.status !== "ok" && (
-                    <div className="mt-2 space-y-2">
-                      <div className="flex flex-wrap gap-2">
-                        {c.status === "manquant" && it.expectedQty > 1 && (
-                          <label className="flex items-center gap-1 text-sm">
-                            Présents :
-                            <input
-                              type="number"
-                              min={0}
-                              max={it.expectedQty}
-                              disabled={readOnly}
-                              value={c.qty ?? ""}
-                              onChange={(e) =>
-                                update(it.id, { qty: e.target.value === "" ? null : Number(e.target.value) }, false)
-                              }
-                              onBlur={() => update(it.id, {})}
-                              className="w-16 rounded-lg border border-stone-300 px-2 py-1"
-                            />
-                          </label>
-                        )}
-                        <input
-                          type="text"
-                          placeholder="Précisez (facultatif)"
-                          disabled={readOnly}
-                          value={c.comment ?? ""}
-                          maxLength={500}
-                          onChange={(e) => update(it.id, { comment: e.target.value }, false)}
-                          onBlur={() => update(it.id, {})}
-                          className="min-w-0 flex-1 rounded-lg border border-stone-300 px-2 py-1 text-sm"
-                        />
-                      </div>
-                      <PhotoStrip
-                        photos={photosFor(it.id)}
-                        readOnly={readOnly}
-                        label="Photo"
-                        onUpload={uploadFor(it.id)}
-                        onDelete={a.remove}
-                      />
-                    </div>
-                  )}
-                </li>
-              );
-            })}
-          </ul>
-        </section>
-      ))}
+      {groups.map((g) => groupSection(g, false))}
+      {generalPhotos}
+      {problemsSection}
+      {error && <p className="text-sm text-rose-700">{error}</p>}
+      {submitForm}
+    </div>
+  );
+}
 
-      <section className="space-y-2 rounded-2xl border border-stone-200 bg-white p-4">
-        <h3 className="font-semibold">Photos générales</h3>
+/** Sortie : signaler un problème hors inventaire (tache, meuble, appareil…), avec photo. */
+function ProblemReports({
+  reservationId,
+  initial,
+  photos,
+  readOnly,
+  onUpload,
+  onDelete,
+}: {
+  reservationId: number;
+  initial: Problem[];
+  photos: Photo[];
+  readOnly: boolean;
+  onUpload: (fd: FormData) => Promise<{ ok: true; id: number } | { ok: false; error: string }>;
+  onDelete: (id: number) => Promise<{ ok: boolean; error?: string }>;
+}) {
+  const [list, setList] = useState<Problem[]>(initial);
+  const [error, setError] = useState<string | null>(null);
+  const [pending, startTransition] = useTransition();
+  const [open, setOpen] = useState(false);
+
+  if (readOnly && list.length === 0) return null;
+
+  return (
+    <section className="space-y-3 rounded-2xl border border-stone-200 bg-white p-4">
+      <div>
+        <h3 className="font-semibold">Autres problèmes</h3>
         {!readOnly && (
           <p className="text-sm text-stone-600">
-            {isEntry
-              ? "Facultatif : une photo de chaque pièce à votre arrivée, ou de tout ce qui vous semble utile."
-              : "Facultatif : une photo de chaque pièce après le départ."}
+            Une tache, un meuble abîmé, un appareil en panne… Chaque signalement est envoyé au propriétaire comme une alerte.
           </p>
         )}
-        <PhotoStrip photos={photosFor(null)} readOnly={readOnly} onUpload={uploadFor(null)} onDelete={a.remove} />
-        {readOnly && photosFor(null).length === 0 && <p className="text-sm text-stone-500">Aucune photo.</p>}
-      </section>
-
-      {error && <p className="text-sm text-rose-700">{error}</p>}
-
-      {!readOnly && (
-        <form
-          className="space-y-3 rounded-2xl border border-stone-200 bg-white p-4"
-          action={(fd) => {
-            startTransition(async () => {
-              const generalComment = String(fd.get("generalComment") ?? "");
-              const res =
-                target.kind === "entree"
-                  ? await submitInventory(target.token, {
-                      signatureName: String(fd.get("signatureName") ?? ""),
-                      generalComment,
-                    })
-                  : await submitExit(target.reservationId, { generalComment });
-              if (res.ok) {
-                setDone(true);
-                setError(null);
-              } else setError(res.error);
-            });
-          }}
-        >
-          <h3 className="font-semibold">Valider l&apos;état des lieux</h3>
-          <p className="text-sm text-stone-600">
-            Une fois validé, l&apos;état des lieux est envoyé au propriétaire et ne peut plus être modifié.
-          </p>
-          <textarea
-            name="generalComment"
-            rows={2}
-            maxLength={2000}
-            placeholder="Remarque générale (facultatif)"
-            className="w-full rounded-lg border border-stone-300 px-3 py-2 text-sm"
-          />
-          {isEntry && (
+      </div>
+      {list.length > 0 && (
+        <ul className="space-y-3">
+          {list.map((p) => (
+            <li key={p.id} className="space-y-2 rounded-xl border border-rose-200 bg-rose-50/50 p-3">
+              <div className="flex items-start justify-between gap-2">
+                <div>
+                  <div className="font-medium">{p.title}</div>
+                  {p.comment && <div className="text-sm text-stone-600">{p.comment}</div>}
+                </div>
+                {!readOnly && (
+                  <button
+                    type="button"
+                    onClick={() =>
+                      startTransition(async () => {
+                        const res = await deleteExitProblem(reservationId, p.id);
+                        if (res.ok) setList((l) => l.filter((x) => x.id !== p.id));
+                        else setError(res.error);
+                      })
+                    }
+                    className="text-xs text-rose-700 underline"
+                  >
+                    Retirer
+                  </button>
+                )}
+              </div>
+              <PhotoStrip
+                photos={photos.filter((ph) => ph.anomalyId === p.id)}
+                readOnly={readOnly}
+                label="Photo"
+                onUpload={(fd) => {
+                  fd.append("anomalyId", String(p.id));
+                  return onUpload(fd);
+                }}
+                onDelete={onDelete}
+              />
+            </li>
+          ))}
+        </ul>
+      )}
+      {!readOnly &&
+        (open ? (
+          <form
+            className="space-y-2"
+            action={(fd) =>
+              startTransition(async () => {
+                const input = { title: String(fd.get("title") ?? ""), comment: String(fd.get("comment") ?? "") };
+                const res = await reportExitProblem(reservationId, input);
+                if (res.ok) {
+                  setList((l) => [...l, { id: res.id, title: input.title.trim(), comment: input.comment.trim() || null }]);
+                  setOpen(false);
+                  setError(null);
+                } else setError(res.error);
+              })
+            }
+          >
             <input
-              name="signatureName"
+              name="title"
               required
               minLength={2}
               maxLength={120}
-              placeholder="Votre nom, en guise de signature"
+              placeholder="Quoi ? (ex. tache sur le canapé)"
               className="w-full rounded-lg border border-stone-300 px-3 py-2 text-sm"
             />
-          )}
+            <textarea
+              name="comment"
+              rows={2}
+              maxLength={1000}
+              placeholder="Détails (facultatif)"
+              className="w-full rounded-lg border border-stone-300 px-3 py-2 text-sm"
+            />
+            <p className="text-xs text-stone-500">Vous pourrez ajouter une photo juste après.</p>
+            <div className="flex gap-2">
+              <button disabled={pending} className="rounded-full bg-stone-900 px-4 py-2 text-sm text-white disabled:opacity-50">
+                Signaler
+              </button>
+              <button type="button" onClick={() => setOpen(false)} className="rounded-full border border-stone-300 px-4 py-2 text-sm">
+                Annuler
+              </button>
+            </div>
+          </form>
+        ) : (
           <button
-            type="submit"
-            disabled={pending || checkedCount < items.length}
-            className="w-full rounded-full bg-stone-900 px-4 py-2 text-white disabled:opacity-40"
+            type="button"
+            onClick={() => setOpen(true)}
+            className="w-full rounded-xl border border-dashed border-rose-300 px-4 py-3 text-sm font-medium text-rose-700 hover:bg-rose-50"
           >
-            {checkedCount < items.length
-              ? `Encore ${items.length - checkedCount} élément(s) à vérifier`
-              : "Valider et envoyer"}
+            + Signaler un problème
           </button>
-        </form>
-      )}
-    </div>
+        ))}
+      {error && <p className="text-sm text-rose-700">{error}</p>}
+    </section>
   );
 }

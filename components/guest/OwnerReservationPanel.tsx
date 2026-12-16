@@ -31,7 +31,7 @@ export async function OwnerReservationPanel({ reservationId, showMessages = true
         )}
         {a.submission?.generalComment && <Comment text={a.submission.generalComment} />}
         <IssueList checks={a.checks} photos={a.entryPhotos} />
-        <Photos photos={a.entryPhotos.filter((p) => p.itemId === null)} title="Photos générales" />
+        <Photos photos={a.entryPhotos.filter((p) => p.itemId === null && !p.anomalyId)} title="Photos générales" />
       </section>
 
       <section className={card}>
@@ -46,7 +46,7 @@ export async function OwnerReservationPanel({ reservationId, showMessages = true
         )}
         {a.exitSubmission?.generalComment && <Comment text={a.exitSubmission.generalComment} />}
         <IssueList checks={a.exitChecks} photos={a.exitPhotos} newSince={entryIssueIds} />
-        <Photos photos={a.exitPhotos.filter((p) => p.itemId === null)} title="Photos générales" />
+        <Photos photos={a.exitPhotos.filter((p) => p.itemId === null && !p.anomalyId)} title="Photos générales" />
       </section>
 
       {showMessages && (

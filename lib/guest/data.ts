@@ -54,7 +54,7 @@ export function groupByCategory<T extends { category: string }>(items: T[]) {
   return [...groups.entries()].map(([category, items]) => ({ category, items }));
 }
 
-export type PhotoView = { id: number; itemId: number | null; url: string };
+export type PhotoView = { id: number; itemId: number | null; anomalyId: number | null; url: string };
 
 /** Photos d'un état des lieux, avec leur URL temporaire. Une photo illisible est ignorée. */
 export async function getPhotos(reservationId: number, phase: "entree" | "sortie"): Promise<PhotoView[]> {
@@ -65,7 +65,7 @@ export async function getPhotos(reservationId: number, phase: "entree" | "sortie
   const views = await Promise.all(
     rows.map(async (p) => {
       try {
-        return { id: p.id, itemId: p.itemId, url: await photoUrl(p.key) };
+        return { id: p.id, itemId: p.itemId, anomalyId: p.anomalyId, url: await photoUrl(p.key) };
       } catch {
         return null;
       }
