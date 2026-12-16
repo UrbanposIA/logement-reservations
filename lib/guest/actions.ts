@@ -5,6 +5,8 @@
 
 import { revalidatePath } from "next/cache";
 import { prisma } from "@/lib/db";
+import { notify, shorten } from "@/lib/push";
+import { clientName } from "@/lib/format";
 import { findReservationByToken } from "@/lib/access";
 import { saveSignature, signatureError } from "@/lib/signature";
 import {
@@ -82,6 +84,15 @@ export async function submitInventory(
   } catch {
     return { ok: false, error: "L'état des lieux a déjà été validé." };
   }
+  const anomalies = await prisma.anomaly.count({ where: { reservationId: r.id, phase: "entree" } });
+  if (anomalies > 0) {
+    notify("anomalies", {
+      title: `État des lieux d'entrée : ${anomalies} anomalie${anomalies > 1 ? "s" : ""}`,
+      body: `${clientName(r.client)} a signé son état des lieux d'entrée.`,
+      url: `/proprio/etats-des-lieux/${r.id}`,
+      tag: `entree-${r.id}`,
+    });
+  }
   revalidatePath(`/s/${token}`);
   return { ok: true };
 }
@@ -100,6 +111,13 @@ export async function sendGuestMessage(token: string, body: string): Promise<Res
   if (recent >= 20) return { ok: false, error: "Trop de messages envoyés, réessayez dans un moment." };
 
   await prisma.guestMessage.create({ data: { reservationId: r.id, body: text } });
+  notify("messages", {
+    title: `Message de ${clientName(r.client)}`,
+    body: shorten(text),
+    url: "/proprio/messages",
+    cleanerUrl: "/menage/messages",
+    tag: `message-${r.id}`,
+  });
   revalidatePath(`/s/${token}`);
   return { ok: true };
 }

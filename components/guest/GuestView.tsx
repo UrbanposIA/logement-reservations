@@ -7,6 +7,7 @@ import { GuestMessages } from "@/components/guest/GuestMessages";
 import { Gallery } from "@/components/guest/Gallery";
 import { AddressCard } from "@/components/guest/AddressCard";
 import { SectionIcon } from "@/lib/icons";
+import { InstallHelp } from "@/components/pwa/InstallHelp";
 
 type PropertyView = {
   address: string;
@@ -74,6 +75,7 @@ export function GuestView({
               .join(" · ")}
           </p>
         )}
+        {!readOnly && <InstallHelp t={t.install} className="mt-6" />}
       </header>
 
       {property.address.trim() && <AddressCard name={brand.name} address={property.address.trim()} routeLabel={t.route} />}

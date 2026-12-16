@@ -55,12 +55,18 @@ npm run dev                 # http://localhost:3000
 
 1. Supabase : créer un projet (région UE), puis un bucket Storage **privé** nommé `photos`.
 2. Vercel : importer le dépôt, et définir les variables `DATABASE_URL`, `DIRECT_URL`, `APP_URL`,
-   `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY` (voir `.env.example`).
+   `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY` (voir `.env.example`), et pour les alertes sur téléphone
+   `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, `VAPID_SUBJECT` (clés créées avec `npx web-push generate-vapid-keys`).
 3. Depuis votre machine, avec `DATABASE_URL`/`DIRECT_URL` de Supabase : `npx prisma db push`,
    puis `npm run create-user -- …` et, si voulu, `node prisma/guest-seed.mjs`.
 4. Vercel → Settings → Deployment Protection : laisser la protection sur les URL de prévisualisation.
 
 Sécurité Supabase : RLS activé sur toutes les tables sans aucune règle, donc rien n'est lisible avec la clé publique ;
 l'appli passe par Prisma (rôle postgres) et la clé service_role, côté serveur uniquement.
+
+App installable et alertes : manifeste `public/app.webmanifest` (espace propriétaire et ménage) et un manifeste par
+séjour (`/s/[token]/manifest.webmanifest`, l'app du client s'ouvre sur son lien). Service worker `public/sw.js` (alertes
+uniquement, pas de cache). Alertes push dans `lib/push.ts`, réglées par les cases de Paramètres → Notifications.
+Sur iPhone, les alertes ne fonctionnent que dans l'app installée sur l'écran d'accueil (iOS 16.4 ou plus).
 
 Les photos sont compressées dans le navigateur avant envoi (Vercel limite une requête à 4,5 Mo).

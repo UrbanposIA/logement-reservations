@@ -96,6 +96,23 @@ model User {
   photos            InspectionPhoto[]
   closedExits       ExitSubmission[]  @relation("ExitClosedBy")
   resolvedAnomalies Anomaly[]         @relation("AnomalyResolvedBy")
+
+  pushSubscriptions PushSubscription[]
+}
+
+// Alertes sur le téléphone (notifications push Web) : un abonnement par appareil et par compte.
+model PushSubscription {
+  id         Int       @id @default(autoincrement())
+  userId     Int
+  user       User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  endpoint   String    @unique
+  p256dh     String
+  auth       String
+  device     String    @default("")
+  createdAt  DateTime  @default(now())
+  lastUsedAt DateTime?
+
+  @@index([userId])
 }
 
 model Session {

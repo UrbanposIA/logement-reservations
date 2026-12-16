@@ -8,6 +8,8 @@ import { countExpiredPhotos, RETENTION_CHOICES } from "@/lib/photo-retention";
 import { photoUrl } from "@/lib/storage";
 import PropertySwitcher from "../PropertySwitcher";
 import { LogoPicker } from "./LogoPicker";
+import { PhoneSetup } from "@/components/pwa/PhoneSetup";
+import { vapidPublicKey } from "@/lib/push";
 import { saveAccessWindow, saveCleanerRights, saveGuestPage, saveNotifications, savePhotoRetention } from "./actions";
 
 export const metadata = { title: "Paramètres" };
@@ -21,14 +23,15 @@ const OK_TEXT: Record<string, string> = {
 };
 
 export default async function SettingsPage({ searchParams }: PageProps<"/proprio/parametres">) {
-  await requireOwner();
+  const user = await requireOwner();
   const { logement, ok } = await searchParams;
-  const [{ all, current }, perms, settings, cleanerCount, photoCount] = await Promise.all([
+  const [{ all, current }, perms, settings, cleanerCount, photoCount, devices] = await Promise.all([
     resolveProperty(typeof logement === "string" ? logement : null),
     getCleanerPermissions(),
     getAppSettings(),
     prisma.user.count({ where: { role: "menage", active: true } }),
     prisma.inspectionPhoto.count(),
+    prisma.pushSubscription.count({ where: { userId: user.id } }),
   ]);
   const expired = settings.photoRetentionMonths ? await countExpiredPhotos(settings.photoRetentionMonths) : 0;
   const logoUrl = current?.logoKey ? await photoUrl(current.logoKey).catch(() => null) : null;
@@ -178,8 +181,8 @@ export default async function SettingsPage({ searchParams }: PageProps<"/proprio
         <div>
           <h2 className="font-semibold">Notifications</h2>
           <p className="mt-1 text-sm text-stone-600">
-            Ce qui vous est signalé dans l&apos;appli : pastille rouge dans le menu et encadré « À traiter » sur le
-            calendrier. Pas d&apos;e-mail pour l&apos;instant.
+            Ce qui vous est signalé : pastille rouge dans le menu, encadré « À traiter » sur le calendrier et, si
+            vous les activez ci-dessous, alertes sur votre téléphone. Pas d&apos;e-mail.
           </p>
         </div>
         <form action={saveNotifications} className="space-y-3">
@@ -190,6 +193,17 @@ export default async function SettingsPage({ searchParams }: PageProps<"/proprio
           </ul>
           <button className="btn-primary">Enregistrer les notifications</button>
         </form>
+        <div id="telephone" className="scroll-mt-4 space-y-3 border-t border-stone-100 pt-4">
+          <div>
+            <h3 className="font-medium">Sur votre téléphone</h3>
+            <p className="mt-1 text-sm text-stone-600">
+              Installez l&apos;app sur l&apos;écran d&apos;accueil et recevez une alerte pour chaque case cochée ci-dessus.
+              À faire sur chaque téléphone. Le ménage reçoit aussi les messages des clients s&apos;il a le droit d&apos;y
+              répondre.
+            </p>
+          </div>
+          <PhoneSetup vapidKey={vapidPublicKey()} devices={devices} />
+        </div>
       </section>
 
       <section id="photos" className="card scroll-mt-4 space-y-4">
