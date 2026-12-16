@@ -35,7 +35,7 @@ export async function saveCleanerRights(fd: FormData) {
 
 const TIME = /^([01]\d|2[0-3]):[0-5]\d$/;
 
-/** Page client d'un logement : nom affiché, langue, horaires, contacts, urgence, caution. */
+/** Page client d'un logement : langue, horaires, contacts, urgence, caution. */
 export async function saveGuestPage(fd: FormData) {
   await requireOwner();
   const propertyId = Math.round(Number(fd.get("propertyId")));
@@ -46,7 +46,6 @@ export async function saveGuestPage(fd: FormData) {
   await prisma.property.update({
     where: { id: propertyId },
     data: {
-      publicName: str("publicName", 120),
       guestLanguage: ["auto", "fr", "en", "nl"].includes(lang) ? lang : "auto",
       checkInTime: time("checkInTime"),
       checkOutTime: time("checkOutTime"),

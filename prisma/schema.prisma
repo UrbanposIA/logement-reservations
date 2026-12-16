@@ -20,8 +20,7 @@ model Property {
   // Fenêtre du lien client : ouvert N jours avant l'arrivée, jusqu'à N jours après le départ (Paramètres).
   guestDaysBefore   Int                 @default(2)
   guestDaysAfter    Int                 @default(1)
-  // Page client (Paramètres) : nom et logo affichés, langue, horaires, contacts, caution.
-  publicName        String              @default("") // vide = name
+  // Page client (Paramètres) : logo, langue, horaires, contacts, caution.
   logoKey           String? // clé de lib/storage.ts
   guestLanguage     String              @default("auto") // auto (langue de la fiche client) | fr | en | nl
   checkInTime       String              @default("16:00")
