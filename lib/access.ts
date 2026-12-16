@@ -43,7 +43,7 @@ export async function findReservationByToken(token: string) {
   if (!token || token.length < 20 || token.length > 100) return null;
   const reservation = await prisma.reservation.findUnique({
     where: { accessToken: token },
-    include: { client: true, property: { select: { guestDaysBefore: true, guestDaysAfter: true } } },
+    include: { client: true, property: { select: { name: true, address: true, guestDaysBefore: true, guestDaysAfter: true } } },
   });
   if (!reservation) return null;
   const { opensAt, closesAt } = accessWindow(reservation);
