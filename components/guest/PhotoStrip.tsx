@@ -1,5 +1,6 @@
 "use client";
 
+import type { GuestText } from "@/lib/guest/i18n";
 import { useRef, useState } from "react";
 import { compressImage } from "@/components/guest/compressImage";
 
@@ -12,12 +13,15 @@ export function PhotoStrip({
   photos,
   readOnly,
   label = "Ajouter une photo",
+  t,
   onUpload,
   onDelete,
 }: {
   photos: Photo[];
   readOnly: boolean;
   label?: string;
+  /** Textes traduits (page client) ; français par défaut. */
+  t?: Pick<GuestText, "deletePhoto" | "photoTooBig" | "sending">;
   onUpload: (fd: FormData) => Promise<{ ok: true; id: number } | { ok: false; error: string }>;
   onDelete: (id: number) => Promise<{ ok: boolean; error?: string }>;
 }) {
@@ -35,7 +39,7 @@ export function PhotoStrip({
     for (const file of Array.from(files)) {
       const blob = await compressImage(file);
       if (blob.size > LIMIT) {
-        setError("Photo trop lourde, même réduite.");
+        setError(t?.photoTooBig ?? "Photo trop lourde, même réduite.");
         continue;
       }
       const fd = new FormData();
@@ -63,7 +67,7 @@ export function PhotoStrip({
             {!readOnly && (
               <button
                 type="button"
-                aria-label="Supprimer la photo"
+                aria-label={t?.deletePhoto ?? "Supprimer la photo"}
                 onClick={async () => {
                   const res = await onDelete(p.id);
                   if (res.ok) setRemoved((r) => [...r, p.id]);
@@ -82,7 +86,7 @@ export function PhotoStrip({
               busy ? "opacity-50" : ""
             }`}
           >
-            {busy ? "Envoi…" : `📷 ${label}`}
+            {busy ? (t?.sending ?? "Envoi…") : `📷 ${label}`}
             <input
               ref={inputRef}
               type="file"

@@ -2,10 +2,22 @@
 
 import { useEffect, useRef, useState, useTransition } from "react";
 import { markOwnerRepliesRead, sendGuestMessage } from "@/lib/guest/actions";
+import { GUEST_TEXT, type Lang } from "@/lib/guest/i18n";
 
 type Msg = { id: number; body: string; fromOwner: boolean; createdAt: string };
 
-export function GuestMessages({ token, messages, readOnly = false }: { token: string; messages: Msg[]; readOnly?: boolean }) {
+export function GuestMessages({
+  token,
+  messages,
+  readOnly = false,
+  lang = "fr",
+}: {
+  token: string;
+  messages: Msg[];
+  readOnly?: boolean;
+  lang?: Lang;
+}) {
+  const t = GUEST_TEXT[lang];
   const [error, setError] = useState<string | null>(null);
   const [sent, setSent] = useState(false);
   const [pending, startTransition] = useTransition();
@@ -29,7 +41,7 @@ export function GuestMessages({ token, messages, readOnly = false }: { token: st
               >
                 <p className="whitespace-pre-line">{m.body}</p>
                 <p className={`mt-1 text-[11px] ${m.fromOwner ? "text-stone-500" : "text-stone-300"}`}>
-                  {m.fromOwner ? "Propriétaire · " : "Vous · "}
+                  {m.fromOwner ? `${t.owner} · ` : `${t.you} · `}
                   {m.createdAt}
                 </p>
               </div>
@@ -38,7 +50,7 @@ export function GuestMessages({ token, messages, readOnly = false }: { token: st
         </ul>
       )}
       {readOnly ? (
-        <p className="text-sm text-stone-500">Aperçu : le formulaire de message est désactivé.</p>
+        <p className="text-sm text-stone-500">{t.previewNoMessage}</p>
       ) : (
       <form
         ref={formRef}
@@ -60,17 +72,17 @@ export function GuestMessages({ token, messages, readOnly = false }: { token: st
           required
           rows={3}
           maxLength={2000}
-          placeholder="Une question, un souci, une demande ? Écrivez-nous ici."
+          placeholder={t.messagePlaceholder}
           className="w-full rounded-xl border border-stone-300 bg-white px-3 py-2"
         />
         {error && <p className="text-sm text-rose-700">{error}</p>}
-        {sent && <p className="text-sm text-emerald-700">Message envoyé. Le propriétaire vous répondra ici.</p>}
+        {sent && <p className="text-sm text-emerald-700">{t.messageSent}</p>}
         <button
           type="submit"
           disabled={pending}
           className="rounded-full bg-stone-900 px-5 py-2 text-white disabled:opacity-40"
         >
-          {pending ? "Envoi…" : "Envoyer au propriétaire"}
+          {pending ? t.sending : t.send}
         </button>
       </form>
       )}

@@ -2,11 +2,13 @@
 
 import { useEffect, useState } from "react";
 import { ChevronLeft, ChevronRight, X } from "lucide-react";
+import { GUEST_TEXT, type Lang } from "@/lib/guest/i18n";
 
 type Photo = { id: number; url: string; caption: string };
 
 /** Galerie de la page client : grande photo de couverture, vignettes, affichage plein écran. */
-export function Gallery({ photos }: { photos: Photo[] }) {
+export function Gallery({ photos, lang = "fr" }: { photos: Photo[]; lang?: Lang }) {
+  const t = GUEST_TEXT[lang];
   const [index, setIndex] = useState<number | null>(null);
   const n = photos.length;
 
@@ -48,15 +50,15 @@ export function Gallery({ photos }: { photos: Photo[] }) {
       </div>
       {n > 1 && (
         <button type="button" onClick={() => setIndex(0)} className="mt-2 text-sm font-medium text-teal-700 sm:hidden">
-          Voir les {n} photos
+          {t.seePhotos(n)}
         </button>
       )}
 
       {index !== null && (
-        <div role="dialog" aria-modal="true" aria-label="Photos du logement" className="fixed inset-0 z-50 flex flex-col bg-black/95 text-white">
+        <div role="dialog" aria-modal="true" aria-label={t.photosAria} className="fixed inset-0 z-50 flex flex-col bg-black/95 text-white">
           <div className="flex items-center justify-between p-3">
             <span className="text-sm text-white/70">{index + 1} / {n}</span>
-            <button type="button" onClick={() => setIndex(null)} aria-label="Fermer" className="flex h-10 w-10 items-center justify-center rounded-full hover:bg-white/10">
+            <button type="button" onClick={() => setIndex(null)} aria-label={t.close} className="flex h-10 w-10 items-center justify-center rounded-full hover:bg-white/10">
               <X className="h-6 w-6" />
             </button>
           </div>
@@ -65,10 +67,10 @@ export function Gallery({ photos }: { photos: Photo[] }) {
             <img src={photos[index].url} alt={photos[index].caption || "Le logement"} className="max-h-full max-w-full rounded-lg object-contain" />
             {n > 1 && (
               <>
-                <button type="button" onClick={() => setIndex((index - 1 + n) % n)} aria-label="Photo précédente" className="absolute left-2 flex h-11 w-11 items-center justify-center rounded-full bg-black/40 hover:bg-black/60">
+                <button type="button" onClick={() => setIndex((index - 1 + n) % n)} aria-label={t.prevPhoto} className="absolute left-2 flex h-11 w-11 items-center justify-center rounded-full bg-black/40 hover:bg-black/60">
                   <ChevronLeft className="h-6 w-6" />
                 </button>
-                <button type="button" onClick={() => setIndex((index + 1) % n)} aria-label="Photo suivante" className="absolute right-2 flex h-11 w-11 items-center justify-center rounded-full bg-black/40 hover:bg-black/60">
+                <button type="button" onClick={() => setIndex((index + 1) % n)} aria-label={t.nextPhoto} className="absolute right-2 flex h-11 w-11 items-center justify-center rounded-full bg-black/40 hover:bg-black/60">
                   <ChevronRight className="h-6 w-6" />
                 </button>
               </>

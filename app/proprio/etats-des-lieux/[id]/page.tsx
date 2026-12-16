@@ -85,6 +85,7 @@ export default async function InspectionDetailPage({ params, searchParams }: Pag
           <h1 className="text-2xl font-semibold">{clientName(r.client)}</h1>
           <p className="mt-1 text-sm text-stone-600">
             {r.property.name} · du {formatDayLong(r.checkIn)} au {formatDayLong(r.checkOut)}
+            {r.property.depositAmount && <> · caution {r.property.depositAmount}</>}
           </p>
           <div className="mt-2 flex flex-wrap gap-2 text-sm">
             <span className="flex items-center gap-1.5">

@@ -86,6 +86,15 @@ export default async function ReservationPage({
           <dl className="space-y-1 text-stone-700">
             <div><dt className="inline text-stone-500">Logement : </dt><dd className="inline">{r.property.name}</dd></div>
             <div><dt className="inline text-stone-500">Personnes : </dt><dd className="inline">{guests(r)}</dd></div>
+            {(r.property.checkInTime || r.property.checkOutTime) && (
+              <div>
+                <dt className="inline text-stone-500">Horaires : </dt>
+                <dd className="inline">
+                  {[r.property.checkInTime && `arrivée dès ${r.property.checkInTime}`, r.property.checkOutTime && `départ avant ${r.property.checkOutTime}`].filter(Boolean).join(", ")}
+                </dd>
+              </div>
+            )}
+            {r.property.depositAmount && <div><dt className="inline text-stone-500">Caution : </dt><dd className="inline">{r.property.depositAmount}</dd></div>}
             {r.price && <div><dt className="inline text-stone-500">Prix : </dt><dd className="inline">{r.price}</dd></div>}
             <div><dt className="inline text-stone-500">Créée le : </dt><dd className="inline">{formatDateTime(r.createdAt)}</dd></div>
           </dl>

@@ -2,92 +2,156 @@ import Link from "next/link";
 import { prisma } from "@/lib/db";
 import { requireOwner } from "@/lib/auth";
 import { resolveProperty } from "@/lib/properties";
-import { getCleanerPermissions } from "@/lib/settings";
+import { getAppSettings, getCleanerPermissions } from "@/lib/settings";
 import { ACCESS_LIMIT_DAYS, CLEANER_PERMISSIONS } from "@/lib/permissions";
+import { countExpiredPhotos, RETENTION_CHOICES } from "@/lib/photo-retention";
+import { photoUrl } from "@/lib/storage";
 import PropertySwitcher from "../PropertySwitcher";
-import { saveAccessWindow, saveCleanerRights } from "./actions";
+import { LogoPicker } from "./LogoPicker";
+import { saveAccessWindow, saveCleanerRights, saveGuestPage, saveNotifications, savePhotoRetention } from "./actions";
 
 export const metadata = { title: "Paramètres" };
 
 const OK_TEXT: Record<string, string> = {
+  page: "Page client enregistrée.",
   lien: "Fenêtre du lien client enregistrée.",
   droits: "Droits de l'équipe ménage enregistrés.",
+  notifications: "Notifications enregistrées.",
+  photos: "Conservation des photos enregistrée.",
 };
 
 export default async function SettingsPage({ searchParams }: PageProps<"/proprio/parametres">) {
   await requireOwner();
   const { logement, ok } = await searchParams;
-  const [{ all, current }, perms, cleanerCount] = await Promise.all([
+  const [{ all, current }, perms, settings, cleanerCount, photoCount] = await Promise.all([
     resolveProperty(typeof logement === "string" ? logement : null),
     getCleanerPermissions(),
+    getAppSettings(),
     prisma.user.count({ where: { role: "menage", active: true } }),
+    prisma.inspectionPhoto.count(),
   ]);
+  const expired = settings.photoRetentionMonths ? await countExpiredPhotos(settings.photoRetentionMonths) : 0;
+  const logoUrl = current?.logoKey ? await photoUrl(current.logoKey).catch(() => null) : null;
   const okText = typeof ok === "string" ? OK_TEXT[ok] : undefined;
+  const forName = all.length > 1 && current ? ` pour ${current.name}` : "";
 
   return (
     <div className="mx-auto max-w-3xl space-y-5">
       <div>
         <h1 className="text-2xl font-semibold">Paramètres</h1>
-        <p className="mt-1 text-sm text-stone-600">Réglages du lien client et des droits de l&apos;équipe ménage.</p>
+        <p className="mt-1 text-sm text-stone-600">
+          Page client, lien d&apos;accès, équipe ménage, notifications et conservation des photos.
+        </p>
       </div>
       {okText && <p className="rounded-lg bg-emerald-50 px-3 py-2 text-sm text-emerald-800">{okText}</p>}
 
-      <section className="card space-y-4">
-        <div>
-          <h2 className="font-semibold">Lien du client</h2>
-          <p className="mt-1 text-sm text-stone-600">
-            Période pendant laquelle le client peut ouvrir sa page (infos maison, état des lieux d&apos;entrée, messages).
-            En dehors de ces dates, il voit seulement un message d&apos;attente. Vous, vous pouvez toujours ouvrir l&apos;aperçu
-            depuis une réservation.
-          </p>
-        </div>
-        {current ? (
-          <>
-            <PropertySwitcher all={all} currentId={current.id} href={(id) => `/proprio/parametres?logement=${id}`} />
+      {current ? (
+        <>
+          <PropertySwitcher all={all} currentId={current.id} href={(id) => `/proprio/parametres?logement=${id}`} />
+
+          <section className="card space-y-4">
+            <div>
+              <h2 className="font-semibold">Page client{forName}</h2>
+              <p className="mt-1 text-sm text-stone-600">
+                Ce que le client voit en haut et en bas de sa page. Les champs vides ne sont pas affichés.
+              </p>
+            </div>
+            <div>
+              <span className="label">Logo</span>
+              <LogoPicker propertyId={current.id} url={logoUrl} />
+            </div>
+            <form action={saveGuestPage} className="space-y-5">
+              <input type="hidden" name="propertyId" value={current.id} />
+              <div className="grid gap-4 sm:grid-cols-2">
+                <Field label="Nom affiché au client" hint={`Vide : « ${current.name} ».`}>
+                  <input name="publicName" maxLength={120} defaultValue={current.publicName} placeholder={current.name} className="input" />
+                </Field>
+                <Field label="Langue de la page" hint="Le client peut aussi changer de langue en bas de sa page.">
+                  <select name="guestLanguage" defaultValue={current.guestLanguage} className="input">
+                    <option value="auto">Automatique (langue de la fiche client)</option>
+                    <option value="fr">Français</option>
+                    <option value="en">Anglais</option>
+                    <option value="nl">Néerlandais</option>
+                  </select>
+                </Field>
+                <Field label="Arrivée à partir de">
+                  <input type="time" name="checkInTime" defaultValue={current.checkInTime} className="input" />
+                </Field>
+                <Field label="Départ avant">
+                  <input type="time" name="checkOutTime" defaultValue={current.checkOutTime} className="input" />
+                </Field>
+              </div>
+
+              <fieldset className="space-y-3">
+                <legend className="text-sm font-semibold text-stone-700">Contact et urgence</legend>
+                <div className="grid gap-4 sm:grid-cols-3">
+                  <Field label="Nom">
+                    <input name="contactName" maxLength={120} defaultValue={current.contactName} className="input" />
+                  </Field>
+                  <Field label="Téléphone">
+                    <input type="tel" name="contactPhone" maxLength={40} defaultValue={current.contactPhone} className="input" />
+                  </Field>
+                  <Field label="E-mail">
+                    <input type="email" name="contactEmail" maxLength={200} defaultValue={current.contactEmail} className="input" />
+                  </Field>
+                </div>
+                <Field label="En cas d'urgence" hint="Ex. numéros utiles (112, médecin, plombier), compteur d'eau, disjoncteur.">
+                  <textarea name="emergencyInfo" rows={3} maxLength={2000} defaultValue={current.emergencyInfo} className="input" />
+                </Field>
+              </fieldset>
+
+              <fieldset className="space-y-3">
+                <legend className="text-sm font-semibold text-stone-700">Caution</legend>
+                <div className="grid gap-4 sm:grid-cols-3">
+                  <Field label="Montant" hint="Ex. 500 €. Vide : pas de caution affichée.">
+                    <input name="depositAmount" maxLength={60} defaultValue={current.depositAmount} className="input" />
+                  </Field>
+                  <div className="sm:col-span-2">
+                    <Field label="Conditions de retenue" hint="Ce qui peut être retenu en cas d'anomalie, et quand la caution est rendue.">
+                      <textarea name="depositTerms" rows={3} maxLength={4000} defaultValue={current.depositTerms} className="input" />
+                    </Field>
+                  </div>
+                </div>
+              </fieldset>
+
+              <div className="flex flex-wrap gap-3">
+                <button className="btn-primary">Enregistrer la page client</button>
+              </div>
+            </form>
+          </section>
+
+          <section className="card space-y-4">
+            <div>
+              <h2 className="font-semibold">Lien du client{forName}</h2>
+              <p className="mt-1 text-sm text-stone-600">
+                Période pendant laquelle le client peut ouvrir sa page. En dehors de ces dates, il voit seulement un message
+                d&apos;attente. Vous, vous pouvez toujours ouvrir l&apos;aperçu depuis une réservation.
+              </p>
+            </div>
             <form action={saveAccessWindow} className="space-y-4">
               <input type="hidden" name="propertyId" value={current.id} />
               <div className="grid gap-4 sm:grid-cols-2">
-                <label className="block">
-                  <span className="label">Ouverture, en jours avant l&apos;arrivée</span>
-                  <input
-                    type="number"
-                    name="before"
-                    min={0}
-                    max={ACCESS_LIMIT_DAYS}
-                    required
-                    defaultValue={current.guestDaysBefore}
-                    className="input"
-                  />
-                  <span className="mt-1 block text-xs text-stone-500">0 = le jour de l&apos;arrivée.</span>
-                </label>
-                <label className="block">
-                  <span className="label">Fermeture, en jours après le départ</span>
-                  <input
-                    type="number"
-                    name="after"
-                    min={0}
-                    max={ACCESS_LIMIT_DAYS}
-                    required
-                    defaultValue={current.guestDaysAfter}
-                    className="input"
-                  />
-                  <span className="mt-1 block text-xs text-stone-500">0 = fermé à la fin du jour du départ.</span>
-                </label>
+                <Field label="Ouverture, en jours avant l'arrivée" hint="0 = le jour de l'arrivée.">
+                  <input type="number" name="before" min={0} max={ACCESS_LIMIT_DAYS} required defaultValue={current.guestDaysBefore} className="input" />
+                </Field>
+                <Field label="Fermeture, en jours après le départ" hint="0 = fermé à la fin du jour du départ.">
+                  <input type="number" name="after" min={0} max={ACCESS_LIMIT_DAYS} required defaultValue={current.guestDaysAfter} className="input" />
+                </Field>
               </div>
-              <button className="btn-primary">Enregistrer{all.length > 1 ? ` pour ${current.name}` : ""}</button>
+              <button className="btn-primary">Enregistrer</button>
             </form>
-          </>
-        ) : (
-          <p className="text-sm text-stone-500">Ajoutez d&apos;abord un logement.</p>
-        )}
-      </section>
+          </section>
+        </>
+      ) : (
+        <p className="card text-sm text-stone-500">Ajoutez d&apos;abord un logement pour régler la page client.</p>
+      )}
 
       <section className="card space-y-4">
         <div>
           <h2 className="font-semibold">Droits de l&apos;équipe ménage</h2>
           <p className="mt-1 text-sm text-stone-600">
-            Ce que les comptes ménage peuvent voir ou faire. Le réglage vaut pour tous les comptes ménage
-            ({cleanerCount} actif{cleanerCount > 1 ? "s" : ""}, à gérer dans{" "}
+            Ce que les comptes ménage peuvent voir ou faire. Le réglage vaut pour tous les comptes ménage ({cleanerCount} actif
+            {cleanerCount > 1 ? "s" : ""}, à gérer dans{" "}
             <Link href="/proprio/equipe" className="text-teal-700 hover:underline">Équipe</Link>). Ils ne peuvent jamais modifier les
             réservations, les clients, les infos maison ni l&apos;inventaire.
           </p>
@@ -96,25 +160,83 @@ export default async function SettingsPage({ searchParams }: PageProps<"/proprio
           <ul className="space-y-2">
             {CLEANER_PERMISSIONS.map((p) => (
               <li key={p.key}>
-                <label className="flex cursor-pointer items-start gap-3 rounded-lg p-2 hover:bg-stone-50">
-                  <input
-                    type="checkbox"
-                    name="perm"
-                    value={p.key}
-                    defaultChecked={perms.includes(p.key)}
-                    className="mt-1 h-4 w-4 accent-teal-700"
-                  />
-                  <span>
-                    <span className="block font-medium">{p.label}</span>
-                    <span className="block text-sm text-stone-500">{p.help}</span>
-                  </span>
-                </label>
+                <Check name="perm" value={p.key} checked={perms.includes(p.key)} label={p.label} help={p.help} />
               </li>
             ))}
           </ul>
           <button className="btn-primary">Enregistrer les droits</button>
         </form>
       </section>
+
+      <section id="notifications" className="card scroll-mt-4 space-y-4">
+        <div>
+          <h2 className="font-semibold">Notifications</h2>
+          <p className="mt-1 text-sm text-stone-600">
+            Ce qui vous est signalé dans l&apos;appli : pastille rouge dans le menu et encadré « À traiter » sur le
+            calendrier. Pas d&apos;e-mail pour l&apos;instant.
+          </p>
+        </div>
+        <form action={saveNotifications} className="space-y-3">
+          <ul className="space-y-2">
+            <li><Check name="notifyMessages" checked={settings.notifyMessages} label="Nouveau message d'un client" /></li>
+            <li><Check name="notifyAnomalies" checked={settings.notifyAnomalies} label="Anomalie signalée (entrée ou sortie)" /></li>
+            <li><Check name="notifyExitToClose" checked={settings.notifyExitToClose} label="État des lieux de sortie à relire et clôturer" /></li>
+          </ul>
+          <button className="btn-primary">Enregistrer les notifications</button>
+        </form>
+      </section>
+
+      <section id="photos" className="card scroll-mt-4 space-y-4">
+        <div>
+          <h2 className="font-semibold">Conservation des photos</h2>
+          <p className="mt-1 text-sm text-stone-600">
+            Photos prises pendant les états des lieux (entrée, sortie, problèmes signalés). Passé ce délai après le départ, elles sont
+            supprimées chaque nuit, définitivement. Le texte des états des lieux et les signatures sont gardés. {photoCount} photo
+            {photoCount > 1 ? "s" : ""} enregistrée{photoCount > 1 ? "s" : ""} aujourd&apos;hui.
+          </p>
+        </div>
+        <form action={savePhotoRetention} className="flex flex-wrap items-end gap-3">
+          <Field label="Garder les photos">
+            <select name="months" defaultValue={settings.photoRetentionMonths ?? ""} className="input">
+              <option value="">Toujours</option>
+              {RETENTION_CHOICES.map((m) => (
+                <option key={m} value={m}>
+                  {m < 12 ? `${m} mois` : `${m / 12} an${m > 12 ? "s" : ""}`} après le départ
+                </option>
+              ))}
+            </select>
+          </Field>
+          <button className="btn-primary">Enregistrer</button>
+        </form>
+        {settings.photoRetentionMonths && expired > 0 && (
+          <p className="rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-800">
+            {expired} photo{expired > 1 ? "s" : ""} dépasse{expired > 1 ? "nt" : ""} déjà ce délai et ser{expired > 1 ? "ont" : "a"}{" "}
+            supprimée{expired > 1 ? "s" : ""} la nuit prochaine.
+          </p>
+        )}
+      </section>
     </div>
+  );
+}
+
+function Field({ label, hint, children }: { label: string; hint?: string; children: React.ReactNode }) {
+  return (
+    <label className="block">
+      <span className="label">{label}</span>
+      {children}
+      {hint && <span className="mt-1 block text-xs text-stone-500">{hint}</span>}
+    </label>
+  );
+}
+
+function Check({ name, value, checked, label, help }: { name: string; value?: string; checked: boolean; label: string; help?: string }) {
+  return (
+    <label className="flex cursor-pointer items-start gap-3 rounded-lg p-2 hover:bg-stone-50">
+      <input type="checkbox" name={name} value={value} defaultChecked={checked} className="mt-1 h-4 w-4 accent-teal-700" />
+      <span>
+        <span className="block font-medium">{label}</span>
+        {help && <span className="block text-sm text-stone-500">{help}</span>}
+      </span>
+    </label>
   );
 }

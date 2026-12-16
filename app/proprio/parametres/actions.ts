@@ -4,7 +4,8 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { prisma } from "@/lib/db";
 import { requireOwner } from "@/lib/auth";
-import { saveCleanerPermissions } from "@/lib/settings";
+import { saveCleanerPermissions, updateAppSettings } from "@/lib/settings";
+import { RETENTION_CHOICES } from "@/lib/photo-retention";
 import { ACCESS_LIMIT_DAYS } from "@/lib/permissions";
 
 function days(fd: FormData, key: string) {
@@ -30,4 +31,53 @@ export async function saveCleanerRights(fd: FormData) {
   await saveCleanerPermissions(fd.getAll("perm").map(String));
   revalidatePath("/menage", "layout");
   redirect("/proprio/parametres?ok=droits");
+}
+
+const TIME = /^([01]\d|2[0-3]):[0-5]\d$/;
+
+/** Page client d'un logement : nom affiché, langue, horaires, contacts, urgence, caution. */
+export async function saveGuestPage(fd: FormData) {
+  await requireOwner();
+  const propertyId = Math.round(Number(fd.get("propertyId")));
+  if (!propertyId) return;
+  const str = (k: string, max = 200) => String(fd.get(k) ?? "").trim().slice(0, max);
+  const time = (k: string) => (TIME.test(str(k, 5)) ? str(k, 5) : "");
+  const lang = str("guestLanguage", 10);
+  await prisma.property.update({
+    where: { id: propertyId },
+    data: {
+      publicName: str("publicName", 120),
+      guestLanguage: ["auto", "fr", "en", "nl"].includes(lang) ? lang : "auto",
+      checkInTime: time("checkInTime"),
+      checkOutTime: time("checkOutTime"),
+      contactName: str("contactName", 120),
+      contactPhone: str("contactPhone", 40),
+      contactEmail: str("contactEmail", 200),
+      emergencyInfo: str("emergencyInfo", 2000),
+      depositAmount: str("depositAmount", 60),
+      depositTerms: str("depositTerms", 4000),
+    },
+  });
+  revalidatePath("/proprio", "layout");
+  redirect(`/proprio/parametres?logement=${propertyId}&ok=page`);
+}
+
+/** Notifications dans l'appli. */
+export async function saveNotifications(fd: FormData) {
+  await requireOwner();
+  await updateAppSettings({
+    notifyMessages: fd.get("notifyMessages") === "on",
+    notifyAnomalies: fd.get("notifyAnomalies") === "on",
+    notifyExitToClose: fd.get("notifyExitToClose") === "on",
+  });
+  revalidatePath("/proprio", "layout");
+  redirect("/proprio/parametres?ok=notifications#notifications");
+}
+
+/** Durée de conservation des photos d'état des lieux. */
+export async function savePhotoRetention(fd: FormData) {
+  await requireOwner();
+  const n = Number(fd.get("months"));
+  await updateAppSettings({ photoRetentionMonths: (RETENTION_CHOICES as readonly number[]).includes(n) ? n : null });
+  redirect("/proprio/parametres?ok=photos#photos");
 }
