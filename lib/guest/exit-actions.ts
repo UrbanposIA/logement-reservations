@@ -4,6 +4,7 @@
 
 import { revalidatePath } from "next/cache";
 import { prisma } from "@/lib/db";
+import { notify } from "@/lib/push";
 import { hasPermission } from "@/lib/settings";
 import { exitOpensAt } from "@/lib/guest/exit-rules";
 import { createFreeAnomaly, deleteFreeAnomaly } from "@/lib/guest/anomalies";
@@ -102,6 +103,16 @@ export async function submitExit(
   } catch {
     return { ok: false, error: "L'état des lieux de sortie a déjà été validé." };
   }
+  const anomalies = await prisma.anomaly.count({ where: { reservationId, phase: "sortie" } });
+  notify(anomalies > 0 ? ["sorties", "anomalies"] : "sorties", {
+    title:
+      anomalies > 0
+        ? `État des lieux de sortie : ${anomalies} anomalie${anomalies > 1 ? "s" : ""}`
+        : "État des lieux de sortie à clôturer",
+    body: `${signatureName} a terminé la sortie du ${x.r.checkOut.toLocaleDateString("fr-BE", { day: "numeric", month: "long", timeZone: "UTC" })}. À relire et clôturer.`,
+    url: `/proprio/etats-des-lieux/${reservationId}`,
+    tag: `sortie-${reservationId}`,
+  });
   revalidatePath("/menage");
   revalidatePath(`/menage/sorties/${reservationId}`);
   revalidatePath(`/proprio/reservations/${reservationId}`);

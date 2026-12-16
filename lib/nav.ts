@@ -26,7 +26,10 @@ export function cleanerLinks(perms: CleanerPermission[]): NavLink[] {
     ["inventaire", { href: "/menage/inventaire", label: "Inventaire", icon: "package" }],
     ["messages", { href: "/menage/messages", label: "Messages des clients", icon: "messages" }],
   ];
-  return all.filter(([p]) => perms.includes(p)).map(([, l]) => l);
+  return [
+    ...all.filter(([p]) => perms.includes(p)).map(([, l]) => l),
+    { href: "/menage/telephone", label: "Sur ce téléphone", icon: "phone" },
+  ];
 }
 
 export const roleLabel = (role: string) => (role === "menage" ? "Équipe ménage" : "Propriétaire");
