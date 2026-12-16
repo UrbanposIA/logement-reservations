@@ -1,6 +1,6 @@
 import "server-only";
 import { prisma } from "@/lib/db";
-import { photoUrl, photoUrls } from "@/lib/storage";
+import { convertStoredHeic, photoUrl, photoUrls } from "@/lib/storage";
 import { imageKeys } from "@/lib/house-images";
 
 export async function getHouseInfo(propertyId: number) {
@@ -12,6 +12,23 @@ export async function getHouseInfoWithImages(propertyId: number) {
   const sections = await getHouseInfo(propertyId);
   const urls = await photoUrls(sections.flatMap((s) => imageKeys(s.body)));
   return { sections, images: Object.fromEntries(urls) as Record<string, string> };
+}
+
+/**
+ * Convertit en JPEG les photos du logement restées en HEIC (envoyées avant la conversion automatique),
+ * dans la limite d'environ 20 secondes ; le reste sera converti au prochain affichage.
+ */
+export async function repairHeicGallery(propertyId: number) {
+  const rows = await prisma.propertyPhoto.findMany({
+    where: { propertyId, OR: [{ key: { endsWith: ".heic" } }, { key: { endsWith: ".heif" } }] },
+    orderBy: { order: "asc" },
+  });
+  const start = Date.now();
+  for (const r of rows) {
+    if (Date.now() - start > 20_000) break;
+    const next = await convertStoredHeic(r.key).catch(() => null);
+    if (next) await prisma.propertyPhoto.update({ where: { id: r.id }, data: { key: next } });
+  }
 }
 
 /** Photos du logement, dans l'ordre choisi, avec leur URL temporaire. */
