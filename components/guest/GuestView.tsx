@@ -8,6 +8,14 @@ import { Gallery } from "@/components/guest/Gallery";
 import { AddressCard } from "@/components/guest/AddressCard";
 import { SectionIcon } from "@/lib/icons";
 import { InstallHelp } from "@/components/pwa/InstallHelp";
+import { PreArrivalForm } from "@/components/guest/PreArrivalForm";
+import type { PreArrivalInput } from "@/lib/guest/actions";
+
+/** Ce qui dépend du séjour : code d'accès et formulaire avant l'arrivée. */
+export type StayExtras = {
+  accessCode: { state: "visible" | "plus_tard"; code: string; from: Date } | null;
+  preArrival: { initial: PreArrivalInput; sent: boolean; editable: boolean };
+};
 
 type PropertyView = {
   address: string;
@@ -35,6 +43,7 @@ export function GuestView({
   checkOut,
   data,
   readOnly,
+  extras,
 }: {
   token: string;
   lang: Lang;
@@ -45,6 +54,7 @@ export function GuestView({
   checkOut: Date;
   data: Awaited<ReturnType<typeof getGuestData>>;
   readOnly: boolean;
+  extras: StayExtras;
 }) {
   const t = GUEST_TEXT[lang];
   const locale = LOCALES[lang];
@@ -75,6 +85,16 @@ export function GuestView({
               .join(" · ")}
           </p>
         )}
+        {extras.accessCode && (
+          <div className="mt-6 rounded-2xl border border-teal-200 bg-teal-50 p-4 text-teal-950">
+            <p className="flex items-center gap-2 text-sm font-medium"><span aria-hidden>🔑</span>{t.accessCode}</p>
+            {extras.accessCode.state === "visible" ? (
+              <p className="mt-1 whitespace-pre-line text-lg font-semibold">{extras.accessCode.code}</p>
+            ) : (
+              <p className="mt-1 text-sm">{t.accessCodeLater(day(extras.accessCode.from))}</p>
+            )}
+          </div>
+        )}
         <InstallHelp t={t.install} className="mt-6" />
       </header>
 
@@ -85,6 +105,9 @@ export function GuestView({
           <Gallery photos={gallery} lang={lang} />
         </section>
       )}
+
+      {/* Après le jour d'arrivée, le formulaire n'a plus d'utilité pour le client. */}
+      {extras.preArrival.editable && <PreArrivalForm token={token} lang={lang} readOnly={readOnly} {...extras.preArrival} />}
 
       <section id="maison" className="scroll-mt-16 space-y-4">
         <h2 className="text-xl font-semibold">{t.house}</h2>

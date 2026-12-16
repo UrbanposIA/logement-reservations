@@ -11,10 +11,12 @@ export default function ReservationForm({
   clients,
   properties,
   initial,
+  depositHint = "",
 }: {
   clients: ClientOption[];
   properties: ClientOption[];
   initial: Record<string, string>;
+  depositHint?: string;
 }) {
   const [state, action, pending] = useActionState<FormState, FormData>(saveReservation, {});
   const v = state.values ?? initial;
@@ -99,12 +101,26 @@ export default function ReservationForm({
             </select>
           </div>
           <div>
-            <label className="label" htmlFor="price">Prix convenu</label>
-            <input id="price" name="price" defaultValue={v.price} placeholder="ex. 1 250 €" className="input" />
+            <label className="label" htmlFor="total">Montant total du séjour (€)</label>
+            <input id="total" name="total" inputMode="decimal" defaultValue={v.total} placeholder="ex. 1250" className="input" />
+          </div>
+          <div>
+            <label className="label" htmlFor="deposit">Caution demandée (€)</label>
+            <input id="deposit" name="deposit" inputMode="decimal" defaultValue={v.deposit} placeholder={depositHint || "ex. 500"} className="input" />
+            <p className="mt-1 text-xs text-stone-500">Vide : montant de Paramètres{depositHint ? ` (${depositHint})` : ""}.</p>
+          </div>
+          <div className="sm:col-span-2">
+            <label className="label" htmlFor="price">Détail du prix (facultatif)</label>
+            <input id="price" name="price" maxLength={200} defaultValue={v.price} placeholder="ex. 2350 € + 15 € wifi, ménage inclus" className="input" />
+          </div>
+          <div className="sm:col-span-2">
+            <label className="label" htmlFor="accessCode">Code d&apos;accès propre à ce séjour (facultatif)</label>
+            <input id="accessCode" name="accessCode" maxLength={500} defaultValue={v.accessCode} placeholder="Vide : code du logement (Paramètres)" className="input" />
+            <p className="mt-1 text-xs text-stone-500">Montré au client sur sa page seulement à partir du jour d&apos;arrivée (réglable dans Paramètres).</p>
           </div>
           <div className="sm:col-span-2">
             <label className="label" htmlFor="notes">Notes privées</label>
-            <textarea id="notes" name="notes" rows={3} defaultValue={v.notes} className="input" placeholder="Acompte reçu, heure d'arrivée prévue… (jamais visible par le client)" />
+            <textarea id="notes" name="notes" rows={3} defaultValue={v.notes} className="input" placeholder="Remarques pour vous seul (jamais visibles par le client)" />
           </div>
         </div>
       </section>

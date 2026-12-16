@@ -8,6 +8,7 @@ import { newToken } from "@/lib/token";
 import { deletePhoto } from "@/lib/storage";
 import { formatDayShort, parseDay } from "@/lib/dates";
 import { imageKeys } from "@/lib/house-images";
+import { parseEuros } from "@/lib/money";
 
 // `n` change à chaque réponse : sert de clé pour remonter le formulaire avec les valeurs saisies.
 export type FormState = { error?: string; values?: Record<string, string>; n?: number };
@@ -84,6 +85,11 @@ export async function saveReservation(_prev: FormState, fd: FormData): Promise<F
   const children = int(fd, "children", 0);
   if (adults + children < 1) return fail("Indiquez au moins une personne.");
 
+  const total = parseEuros(str(fd, "total", 30));
+  if (str(fd, "total") && total == null) return fail("Le montant total n'est pas lisible (ex. 1250 ou 1250,50).");
+  const deposit = parseEuros(str(fd, "deposit", 30));
+  if (str(fd, "deposit") && deposit == null) return fail("Le montant de la caution n'est pas lisible (ex. 500).");
+
   // Chevauchement avec une autre réservation non annulée
   // (le jour de départ de l'une peut être le jour d'arrivée de l'autre).
   if (status !== "annulee") {
@@ -127,7 +133,10 @@ export async function saveReservation(_prev: FormState, fd: FormData): Promise<F
     adults,
     children,
     status,
-    price: str(fd, "price", 50),
+    price: str(fd, "price", 200),
+    totalCents: total,
+    depositCents: deposit,
+    accessCode: str(fd, "accessCode", 500),
     notes: str(fd, "notes", 5000),
   };
   const r = id

@@ -55,6 +55,8 @@ export async function saveGuestPage(fd: FormData) {
       emergencyInfo: str("emergencyInfo", 2000),
       depositAmount: str("depositAmount", 60),
       depositTerms: str("depositTerms", 4000),
+      accessCode: str("accessCode", 500),
+      accessCodeDaysBefore: Math.min(30, Math.max(0, Math.round(Number(fd.get("accessCodeDaysBefore")) || 0))),
     },
   });
   revalidatePath("/proprio", "layout");

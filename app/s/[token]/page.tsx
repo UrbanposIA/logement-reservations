@@ -4,6 +4,7 @@ import { notFound } from "next/navigation";
 import { findReservationByToken } from "@/lib/access";
 import { getUser } from "@/lib/auth";
 import { getGuestData } from "@/lib/guest/data";
+import { stayExtras } from "@/lib/guest/extras";
 import { formatDayIn, isFuture } from "@/lib/guest/format";
 import { GUEST_TEXT, guestLang, LOCALES } from "@/lib/guest/i18n";
 import { photoUrl } from "@/lib/storage";
@@ -43,7 +44,8 @@ export default async function GuestPage({ params, searchParams }: PageProps<"/s/
     logo: property.logoKey ? await photoUrl(property.logoKey).catch(() => null) : null,
   };
   // Le propriétaire connecté peut toujours prévisualiser la page, même hors de la fenêtre du client.
-  const preview = !open && (await getUser())?.role === "proprietaire";
+  const isOwner = (await getUser())?.role === "proprietaire";
+  const preview = !open && isOwner;
 
   if (!open && !preview) {
     const before = isFuture(opensAt);
@@ -82,6 +84,7 @@ export default async function GuestPage({ params, searchParams }: PageProps<"/s/
         checkOut={reservation.checkOut}
         data={await getGuestData(reservation)}
         readOnly={preview}
+        extras={stayExtras(reservation, isOwner)}
       />
     </Shell>
   );

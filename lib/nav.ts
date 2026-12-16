@@ -7,6 +7,7 @@ export function ownerLinks(unread: number, anomalies = 0): NavLink[] {
     { href: "/proprio", label: "Calendrier", icon: "calendar", exact: true },
     { href: "/proprio/reservations", label: "Réservations", icon: "list" },
     { href: "/proprio/clients", label: "Clients", icon: "users" },
+    { href: "/proprio/statistiques", label: "Statistiques", icon: "chart" },
     { href: "/proprio/etats-des-lieux", label: "États des lieux", icon: "clipboard", also: ["/menage"], badge: anomalies },
     { href: "/proprio/messages", label: "Messages", icon: "messages", badge: unread },
     { href: "/proprio/maison", label: "Infos maison", icon: "info" },

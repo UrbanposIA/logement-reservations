@@ -14,30 +14,34 @@ datasource db {
 
 // Un logement. Une seule maison pour l'instant, mais tout est rattaché à un logement.
 model Property {
-  id                Int                 @id @default(autoincrement())
-  name              String
-  address           String              @default("")
+  id                   Int                 @id @default(autoincrement())
+  name                 String
+  address              String              @default("")
   // Fenêtre du lien client : ouvert N jours avant l'arrivée, jusqu'à N jours après le départ (Paramètres).
-  guestDaysBefore   Int                 @default(2)
-  guestDaysAfter    Int                 @default(1)
+  guestDaysBefore      Int                 @default(2)
+  guestDaysAfter       Int                 @default(1)
   // Page client (Paramètres) : logo, langue, horaires, contacts, caution.
-  logoKey           String? // clé de lib/storage.ts
-  guestLanguage     String              @default("auto") // auto (langue de la fiche client) | fr | en | nl
-  checkInTime       String              @default("16:00")
-  checkOutTime      String              @default("10:00")
-  contactName       String              @default("")
-  contactPhone      String              @default("")
-  contactEmail      String              @default("")
-  emergencyInfo     String              @default("")
-  depositAmount     String              @default("")
-  depositTerms      String              @default("")
-  createdAt         DateTime            @default(now())
-  reservations      Reservation[]
-  houseInfoSections HouseInfoSection[]
-  inventoryItems    InventoryItem[]
-  inventoryFamilies InventoryCategory[]
-  photos            PropertyPhoto[]
-  anomalies         Anomaly[]
+  logoKey              String? // clé de lib/storage.ts
+  guestLanguage        String              @default("auto") // auto (langue de la fiche client) | fr | en | nl
+  checkInTime          String              @default("16:00")
+  checkOutTime         String              @default("10:00")
+  contactName          String              @default("")
+  contactPhone         String              @default("")
+  contactEmail         String              @default("")
+  emergencyInfo        String              @default("")
+  depositAmount        String              @default("")
+  depositTerms         String              @default("")
+  // Code d'accès (boîte à clés, porte) : montré au client seulement à partir du jour d'arrivée
+  // (ou N jours avant). Une réservation peut avoir son propre code (Reservation.accessCode).
+  accessCode           String              @default("")
+  accessCodeDaysBefore Int                 @default(0)
+  createdAt            DateTime            @default(now())
+  reservations         Reservation[]
+  houseInfoSections    HouseInfoSection[]
+  inventoryItems       InventoryItem[]
+  inventoryFamilies    InventoryCategory[]
+  photos               PropertyPhoto[]
+  anomalies            Anomaly[]
 }
 
 // Photo du logement, montrée en galerie sur la page client. key = clé de lib/storage.ts.
@@ -140,21 +144,30 @@ model Client {
 }
 
 model Reservation {
-  id          Int      @id @default(autoincrement())
-  propertyId  Int
-  property    Property @relation(fields: [propertyId], references: [id], onDelete: Restrict)
-  clientId    Int
-  client      Client   @relation(fields: [clientId], references: [id], onDelete: Restrict)
-  checkIn     DateTime // jour d'arrivée, minuit UTC
-  checkOut    DateTime // jour de départ, minuit UTC
-  adults      Int      @default(1)
-  children    Int      @default(0)
-  status      String   @default("confirmee") // confirmee | option | annulee
-  price       String   @default("")
-  notes       String   @default("")
-  accessToken String   @unique // lien client /s/[token]
-  createdAt   DateTime @default(now())
-  updatedAt   DateTime @updatedAt
+  id            Int       @id @default(autoincrement())
+  propertyId    Int
+  property      Property  @relation(fields: [propertyId], references: [id], onDelete: Restrict)
+  clientId      Int
+  client        Client    @relation(fields: [clientId], references: [id], onDelete: Restrict)
+  checkIn       DateTime // jour d'arrivée, minuit UTC
+  checkOut      DateTime // jour de départ, minuit UTC
+  adults        Int       @default(1)
+  children      Int       @default(0)
+  status        String    @default("confirmee") // confirmee | option | annulee
+  price         String    @default("") // détail du prix en texte libre (ancien champ « Prix convenu »)
+  totalCents    Int? // montant total du séjour, en centimes (statistiques, reste dû)
+  depositCents  Int? // caution demandée ; null = montant de Paramètres
+  accessCode    String    @default("") // vide = code du logement
+  // Formulaire « avant l'arrivée » rempli par le client sur sa page.
+  arrivalTime   String    @default("")
+  guestCount    Int?
+  vehiclePlate  String    @default("")
+  guestRequests String    @default("")
+  preArrivalAt  DateTime?
+  notes         String    @default("")
+  accessToken   String    @unique // lien client /s/[token]
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
 
   // Partie client
   inventoryChecks     InventoryCheck[]
@@ -164,9 +177,27 @@ model Reservation {
   exitSubmission      ExitSubmission?
   inspectionPhotos    InspectionPhoto[]
   anomalies           Anomaly[]
+  payments            Payment[]
 
   @@index([propertyId, checkIn, checkOut])
   @@index([clientId])
+}
+
+// Argent reçu ou rendu pour une réservation (acomptes, soldes, caution).
+// kind : acompte | solde | remboursement | caution_recue | caution_restituee | caution_retenue
+model Payment {
+  id            Int         @id @default(autoincrement())
+  reservationId Int
+  reservation   Reservation @relation(fields: [reservationId], references: [id], onDelete: Cascade)
+  kind          String
+  amountCents   Int
+  date          DateTime // jour, minuit UTC
+  method        String      @default("") // virement | especes | carte | plateforme | autre
+  note          String      @default("")
+  createdAt     DateTime    @default(now())
+
+  @@index([reservationId])
+  @@index([date])
 }
 
 // ---------- Partie client ----------

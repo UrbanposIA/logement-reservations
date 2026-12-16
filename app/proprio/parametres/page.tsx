@@ -110,9 +110,29 @@ export default async function SettingsPage({ searchParams }: PageProps<"/proprio
               </fieldset>
 
               <fieldset className="space-y-3">
+                <legend className="text-sm font-semibold text-stone-700">Code d&apos;accès</legend>
+                <div className="grid gap-4 sm:grid-cols-3">
+                  <div className="sm:col-span-2">
+                    <Field label="Code et explication" hint="Ex. Boîte à clés à gauche de la porte, code 4821. Une réservation peut avoir son propre code.">
+                      <textarea name="accessCode" rows={2} maxLength={500} defaultValue={current.accessCode} className="input" />
+                    </Field>
+                  </div>
+                  <Field label="Montré au client" hint="Jusqu'à la fin du jour de départ.">
+                    <select name="accessCodeDaysBefore" defaultValue={String(current.accessCodeDaysBefore)} className="input">
+                      <option value="0">Le jour d&apos;arrivée</option>
+                      <option value="1">La veille de l&apos;arrivée</option>
+                      <option value="2">2 jours avant</option>
+                      <option value="3">3 jours avant</option>
+                      <option value="7">7 jours avant</option>
+                    </select>
+                  </Field>
+                </div>
+              </fieldset>
+
+              <fieldset className="space-y-3">
                 <legend className="text-sm font-semibold text-stone-700">Caution</legend>
                 <div className="grid gap-4 sm:grid-cols-3">
-                  <Field label="Montant" hint="Ex. 500 €. Vide : pas de caution affichée.">
+                  <Field label="Montant" hint="Ex. 500 €. Vide : pas de caution. Sert aussi de montant par défaut dans le suivi de chaque réservation.">
                     <input name="depositAmount" maxLength={60} defaultValue={current.depositAmount} className="input" />
                   </Field>
                   <div className="sm:col-span-2">
