@@ -92,6 +92,16 @@ const fr = {
   signAria: "Cadre de signature",
   previewBanner: "Aperçu : rien ne peut être modifié ici.",
   route: "Itinéraire avec :",
+  install: {
+    button: "Installer l'app sur mon téléphone",
+    hint: "Retrouvez votre séjour en un geste, depuis l'écran d'accueil.",
+    title: "Ajouter à l'écran d'accueil",
+    iosIntro: "Sur iPhone, l'installation se fait depuis Safari :",
+    iosSteps: ["Touchez le bouton Partager (le carré avec une flèche vers le haut ; sur les iPhone récents, il est dans le menu « … »).", "Choisissez « Sur l'écran d'accueil ».", "Touchez « Ajouter » en haut à droite."],
+    iosNotSafari: "Ouvrez d'abord ce lien dans Safari : l'installation n'est possible que depuis Safari.",
+    androidSteps: ["Ouvrez le menu du navigateur (⋮ en haut à droite).", "Choisissez « Installer l'application » ou « Ajouter à l'écran d'accueil »."],
+    close: "Fermer",
+  },
 };
 
 export type GuestText = typeof fr;
@@ -163,6 +173,16 @@ const en: GuestText = {
   signAria: "Signature box",
   previewBanner: "Preview: nothing can be changed here.",
   route: "Directions with:",
+  install: {
+    button: "Install the app on my phone",
+    hint: "Open your stay in one tap from your home screen.",
+    title: "Add to home screen",
+    iosIntro: "On iPhone, installation is done from Safari:",
+    iosSteps: ["Tap the Share button (the square with an arrow pointing up; on recent iPhones it is in the “…” menu).", "Choose “Add to Home Screen”.", "Tap “Add” in the top right corner."],
+    iosNotSafari: "First open this link in Safari: installation is only possible from Safari.",
+    androidSteps: ["Open the browser menu (⋮ in the top right corner).", "Choose “Install app” or “Add to Home screen”."],
+    close: "Close",
+  },
 };
 
 const nl: GuestText = {
@@ -232,6 +252,16 @@ const nl: GuestText = {
   signAria: "Handtekeningkader",
   previewBanner: "Voorbeeld: hier kan niets gewijzigd worden.",
   route: "Route via:",
+  install: {
+    button: "De app op mijn telefoon installeren",
+    hint: "Open uw verblijf met één tik vanaf uw startscherm.",
+    title: "Toevoegen aan beginscherm",
+    iosIntro: "Op een iPhone installeert u de app via Safari:",
+    iosSteps: ["Tik op de knop Deel (het vierkantje met een pijl omhoog; op recente iPhones staat die in het menu „…”).", "Kies „Zet op beginscherm”.", "Tik rechtsboven op „Voeg toe”."],
+    iosNotSafari: "Open deze link eerst in Safari: installeren kan alleen vanuit Safari.",
+    androidSteps: ["Open het menu van de browser (⋮ rechtsboven).", "Kies „App installeren” of „Toevoegen aan startscherm”."],
+    close: "Sluiten",
+  },
 };
 
 export const GUEST_TEXT: Record<Lang, GuestText> = { fr, en, nl };

@@ -13,13 +13,24 @@ import { GuestMessages } from "@/components/guest/GuestMessages";
 import { Gallery } from "@/components/guest/Gallery";
 import { AddressCard } from "@/components/guest/AddressCard";
 import { SectionIcon } from "@/lib/icons";
+import { InstallHelp } from "@/components/pwa/InstallHelp";
 
 // Page privée : jamais indexée, rendue à chaque requête, pas de référent transmis.
-export const metadata: Metadata = {
-  title: "Votre séjour",
-  robots: { index: false, follow: false, nocache: true, googleBot: { index: false, follow: false } },
-  referrer: "no-referrer",
-};
+// Chaque séjour a son manifeste : l'app installée s'ouvre directement sur ce lien.
+export async function generateMetadata({ params }: PageProps<"/s/[token]">): Promise<Metadata> {
+  const { token } = await params;
+  const access = await findReservationByToken(token);
+  const p = access?.reservation.property;
+  const name = (p && (p.publicName || p.name)) || "Votre séjour";
+  return {
+    title: "Votre séjour",
+    robots: { index: false, follow: false, nocache: true, googleBot: { index: false, follow: false } },
+    referrer: "no-referrer",
+    manifest: access ? `/s/${token}/manifest.webmanifest` : null,
+    applicationName: name,
+    appleWebApp: { capable: true, title: name, statusBarStyle: "default" },
+  };
+}
 
 export default async function GuestPage({ params, searchParams }: PageProps<"/s/[token]">) {
   await connection();
@@ -91,6 +102,7 @@ export default async function GuestPage({ params, searchParams }: PageProps<"/s/
               .join(" · ")}
           </p>
         )}
+        {!preview && <InstallHelp t={t.install} className="mt-6" />}
       </header>
 
       {property.address.trim() && <AddressCard name={brand.name} address={property.address.trim()} routeLabel={t.route} />}
