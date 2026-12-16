@@ -5,7 +5,7 @@ import { markOwnerRepliesRead, sendGuestMessage } from "@/lib/guest/actions";
 
 type Msg = { id: number; body: string; fromOwner: boolean; createdAt: string };
 
-export function GuestMessages({ token, messages }: { token: string; messages: Msg[] }) {
+export function GuestMessages({ token, messages, readOnly = false }: { token: string; messages: Msg[]; readOnly?: boolean }) {
   const [error, setError] = useState<string | null>(null);
   const [sent, setSent] = useState(false);
   const [pending, startTransition] = useTransition();
@@ -13,8 +13,8 @@ export function GuestMessages({ token, messages }: { token: string; messages: Ms
 
   const hasUnreadReply = messages.some((m) => m.fromOwner);
   useEffect(() => {
-    if (hasUnreadReply) markOwnerRepliesRead(token);
-  }, [hasUnreadReply, token]);
+    if (hasUnreadReply && !readOnly) markOwnerRepliesRead(token);
+  }, [hasUnreadReply, token, readOnly]);
 
   return (
     <div className="space-y-4">
@@ -37,6 +37,9 @@ export function GuestMessages({ token, messages }: { token: string; messages: Ms
           ))}
         </ul>
       )}
+      {readOnly ? (
+        <p className="text-sm text-stone-500">Aperçu : le formulaire de message est désactivé.</p>
+      ) : (
       <form
         ref={formRef}
         className="space-y-2"
@@ -70,6 +73,7 @@ export function GuestMessages({ token, messages }: { token: string; messages: Ms
           {pending ? "Envoi…" : "Envoyer au propriétaire"}
         </button>
       </form>
+      )}
     </div>
   );
 }

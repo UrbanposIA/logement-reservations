@@ -4,7 +4,7 @@
 
 import { revalidatePath } from "next/cache";
 import { prisma } from "@/lib/db";
-import { requireCleaner } from "@/lib/auth";
+import { hasPermission } from "@/lib/settings";
 import { exitOpensAt } from "@/lib/guest/exit-rules";
 import { createFreeAnomaly, deleteFreeAnomaly } from "@/lib/guest/anomalies";
 import { saveSignature, signatureError } from "@/lib/signature";
@@ -22,7 +22,8 @@ import {
 const NOT_AVAILABLE = { ok: false as const, error: "Cet état des lieux de sortie n'est pas disponible." };
 
 async function exitReservation(reservationId: number) {
-  const user = await requireCleaner();
+  const user = await hasPermission("sorties");
+  if (!user) return null;
   const r = await prisma.reservation.findUnique({ where: { id: reservationId } });
   if (!r || r.status === "annulee" || Date.now() < exitOpensAt(r).getTime()) return null;
   return { r, user };

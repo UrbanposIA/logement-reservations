@@ -1,4 +1,4 @@
-import { accessState } from "@/lib/access";
+import { accessState, type AccessDays } from "@/lib/access";
 import { exitOpensAt } from "@/lib/guest/exit-rules";
 import { isFuture } from "@/lib/guest/format";
 
@@ -15,7 +15,7 @@ export const TONE: Record<Tone, string> = {
   off: "bg-stone-100 text-stone-500 ring-stone-200",
 };
 
-type R = { checkIn: Date; checkOut: Date; status: string };
+type R = { checkIn: Date; checkOut: Date; status: string; property?: AccessDays | null };
 
 export function entryBadge(r: R, submitted: boolean, checked: number, total: number): Badge {
   if (submitted) return { label: "Terminé · signé", tone: "ok" };

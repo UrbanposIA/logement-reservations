@@ -17,6 +17,9 @@ model Property {
   id                Int                 @id @default(autoincrement())
   name              String
   address           String              @default("")
+  // Fenêtre du lien client : ouvert N jours avant l'arrivée, jusqu'à N jours après le départ (Paramètres).
+  guestDaysBefore   Int                 @default(2)
+  guestDaysAfter    Int                 @default(1)
   createdAt         DateTime            @default(now())
   reservations      Reservation[]
   houseInfoSections HouseInfoSection[]
@@ -49,6 +52,14 @@ model InventoryCategory {
   order      Int      @default(0)
 
   @@unique([propertyId, name])
+}
+
+// Réglages généraux (une seule ligne, id = 1). Page /proprio/parametres.
+model AppSettings {
+  id                 Int      @id @default(1)
+  // Ce que les comptes ménage peuvent voir ou faire (voir lib/settings.ts).
+  cleanerPermissions String[] @default(["sorties"])
+  updatedAt          DateTime @updatedAt
 }
 
 // Comptes avec connexion : propriétaire ou femme de ménage.

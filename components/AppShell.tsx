@@ -58,7 +58,7 @@ export default function AppShell({
   }, [open]);
 
   const isActive = (l: NavLink) =>
-    l.exact ? path === l.href : path.startsWith(l.href) || (l.also ?? []).some((p) => path.startsWith(p));
+    (l.exact ? path === l.href : path.startsWith(l.href)) || (l.also ?? []).some((p) => path.startsWith(p));
   const current = links.find(isActive);
   const badgeTotal = links.reduce((n, l) => n + (l.badge ?? 0), 0);
 

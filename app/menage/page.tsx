@@ -1,6 +1,9 @@
 import Link from "next/link";
 import { prisma } from "@/lib/db";
+import { redirect } from "next/navigation";
 import { requireCleaner } from "@/lib/auth";
+import { permissionsFor } from "@/lib/settings";
+import { CLEANER_PERMISSIONS } from "@/lib/permissions";
 import { addDays, formatDayLong, toDayString, todayUTC } from "@/lib/dates";
 import { guests } from "@/lib/format";
 
@@ -8,7 +11,18 @@ export const metadata = { title: "États des lieux de sortie" };
 
 // Départs de J-7 à J+21 : la personne du ménage choisit le séjour et fait l'état des lieux de sortie.
 export default async function DeparturesPage() {
-  await requireCleaner();
+  const user = await requireCleaner();
+  const perms = await permissionsFor(user);
+  if (!perms.includes("sorties")) {
+    // Pas d'états des lieux pour ce compte : première page autorisée, sinon message.
+    const first = CLEANER_PERMISSIONS.find((p) => perms.includes(p.key));
+    if (first) redirect(first.href);
+    return (
+      <div className="card mx-auto max-w-md text-center text-stone-600">
+        Votre compte n&apos;a encore accès à aucune page. Demandez au propriétaire de vous donner des droits.
+      </div>
+    );
+  }
   const today = todayUTC();
   const departures = await prisma.reservation.findMany({
     where: { status: { not: "annulee" }, checkOut: { gte: addDays(today, -7), lte: addDays(today, 21) } },

@@ -59,7 +59,9 @@ export default async function ReservationPage({
         </div>
         <p className="text-sm text-stone-600">
           À envoyer au client. Il donne accès aux infos de la maison, à l&apos;état des lieux d&apos;entrée et au bouton
-          pour vous poser une question. Valable du {formatDayLong(opensAt)} au {formatDayLong(addDays(closesAt, -1))} inclus.
+          pour vous poser une question. Valable du {formatDayLong(opensAt)} au {formatDayLong(addDays(closesAt, -1))} inclus
+          (<Link href={`/proprio/parametres?logement=${r.propertyId}`} className="text-teal-700 hover:underline">réglable dans Paramètres</Link>).
+          Vous pouvez toujours ouvrir l&apos;aperçu, même en dehors de ces dates.
         </p>
         {lien === "nouveau" && (
           <p className="rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-800">Nouveau lien créé. L&apos;ancien ne fonctionne plus.</p>
@@ -69,7 +71,7 @@ export default async function ReservationPage({
           <CopyButton text={link} label="Copier le lien" />
         </div>
         <div className="flex flex-wrap gap-2 text-sm">
-          <a href={link} target="_blank" rel="noreferrer noopener" className="btn-secondary">Voir comme le client</a>
+          <a href={link} target="_blank" rel="noreferrer noopener" className="btn-secondary">{state === "ouvert" ? "Voir comme le client" : "Aperçu client"}</a>
           <form action={regenerateAccessToken.bind(null, r.id)}>
             <ConfirmButton className="btn-secondary" message="Créer un nouveau lien ? L'ancien lien ne fonctionnera plus.">
               Générer un nouveau lien
