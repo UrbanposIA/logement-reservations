@@ -31,9 +31,13 @@ import {
 import { clearItemPhoto, setItemPhoto } from "@/lib/media-actions";
 import { ImagePicker } from "@/components/ImagePicker";
 import { Camera, X } from "lucide-react";
+import { LangToggle, TranslateButton } from "@/components/translate/LangBar";
+import { TrStatus, trStatus } from "@/components/translate/TrStatus";
+import { langName, type EditLang, type TrValues } from "@/lib/content-lang";
+import { saveTranslation } from "@/lib/translation-actions";
 
-type Item = { id: number; name: string; expectedQty: number; photoUrl: string | null };
-type Family = { id: number; name: string; items: Item[] };
+type Item = { id: number; name: string; tr: TrValues; expectedQty: number; photoUrl: string | null };
+type Family = { id: number; name: string; tr: TrValues; items: Item[] };
 type Archived = { id: number; name: string; category: string };
 
 const fKey = (id: number) => `f-${id}`;
@@ -43,10 +47,12 @@ export default function InventoryBoard({
   propertyId,
   initialFamilies,
   archived,
+  deepl,
 }: {
   propertyId: number;
   initialFamilies: Family[];
   archived: Archived[];
+  deepl: boolean;
 }) {
   const [families, setFamilies] = useState(initialFamilies);
   const [error, setError] = useState<string | null>(null);
@@ -173,11 +179,11 @@ export default function InventoryBoard({
         </div>
       )}
 
-      <DndContext sensors={sensors} collisionDetection={closestCorners} onDragStart={onDragStart} onDragOver={onDragOver} onDragEnd={onDragEnd} onDragCancel={() => { setActive(null); setFamilies(initialFamilies); }}>
+      <DndContext id="inventaire" sensors={sensors} collisionDetection={closestCorners} onDragStart={onDragStart} onDragOver={onDragOver} onDragEnd={onDragEnd} onDragCancel={() => { setActive(null); setFamilies(initialFamilies); }}>
         <SortableContext items={families.map((f) => fKey(f.id))} strategy={verticalListSortingStrategy}>
           <div className="space-y-4">
             {families.map((f) => (
-              <FamilyCard key={f.id} family={f} families={families} run={run} onMove={moveTo} />
+              <FamilyCard key={f.id} family={f} families={families} run={run} onMove={moveTo} deepl={deepl} />
             ))}
           </div>
         </SortableContext>
@@ -229,7 +235,26 @@ export default function InventoryBoard({
 
 type Run = (fn: () => Promise<{ ok: boolean; error?: string }>) => void;
 
-function FamilyCard({ family, families, run, onMove }: { family: Family; families: Family[]; run: Run; onMove: (i: Item, to: number) => void }) {
+function FamilyCard({
+  family,
+  families,
+  run,
+  onMove,
+  deepl,
+}: {
+  family: Family;
+  families: Family[];
+  run: Run;
+  onMove: (i: Item, to: number) => void;
+  deepl: boolean;
+}) {
+  const [lang, setLang] = useState<EditLang>("fr");
+  const missing =
+    lang === "fr"
+      ? null
+      : [trStatus(family.tr, lang, { name: family.name }), ...family.items.map((i) => trStatus(i.tr, lang, { name: i.name }))].find(
+          (x) => x === "manque",
+        ) ?? [trStatus(family.tr, lang, { name: family.name }), ...family.items.map((i) => trStatus(i.tr, lang, { name: i.name }))].find((x) => x === "a_revoir") ?? null;
   const { setNodeRef, attributes, listeners, transform, transition, isDragging } = useSortable({ id: fKey(family.id) });
   const { setNodeRef: dropRef, isOver } = useDroppable({ id: `drop-${family.id}` });
   const style = { transform: CSS.Translate.toString(transform), transition };
@@ -245,14 +270,28 @@ function FamilyCard({ family, families, run, onMove }: { family: Family; familie
         >
           ⠿
         </button>
-        <InlineText
-          key={family.name}
-          value={family.name}
-          className="min-w-0 flex-1 text-base font-semibold"
-          label="Nom de la famille"
-          onSave={(v) => run(() => renameFamily(family.id, v))}
-        />
-        <span className="text-xs text-stone-500">{family.items.length} élément{family.items.length > 1 ? "s" : ""}</span>
+        {lang === "fr" ? (
+          <InlineText
+            key={family.name}
+            value={family.name}
+            className="min-w-0 flex-1 text-base font-semibold"
+            label="Nom de la famille"
+            onSave={(v) => run(() => renameFamily(family.id, v))}
+          />
+        ) : (
+          <InlineText
+            key={`${lang}-${family.tr[lang]?.name ?? ""}`}
+            value={family.tr[lang]?.name ?? ""}
+            placeholder={family.name}
+            className="min-w-0 flex-1 text-base font-semibold"
+            label={`Nom de la famille en ${langName(lang)}`}
+            onSave={(v) => run(() => saveTranslation("family", family.id, lang, { name: v }))}
+          />
+        )}
+        <TrStatus status={missing} />
+        <TranslateButton targets={[{ kind: "family", id: family.id }, ...family.items.map((i) => ({ kind: "item" as const, id: i.id }))]} deepl={deepl} />
+        <LangToggle value={lang} onChange={setLang} />
+        <span className="hidden text-xs text-stone-500 sm:inline">{family.items.length} élément{family.items.length > 1 ? "s" : ""}</span>
         {family.items.length === 0 && (
           <button className="rounded px-2 py-1 text-xs text-red-700 hover:bg-red-50" onClick={() => run(() => deleteFamily(family.id))}>
             Supprimer
@@ -275,7 +314,7 @@ function FamilyCard({ family, families, run, onMove }: { family: Family; familie
             </thead>
             <tbody>
               {family.items.map((it) => (
-                <ItemRow key={it.id} item={it} familyId={family.id} families={families} run={run} onMove={onMove} />
+                <ItemRow key={it.id} item={it} familyId={family.id} families={families} run={run} onMove={onMove} lang={lang} />
               ))}
             </tbody>
           </table>
@@ -283,12 +322,32 @@ function FamilyCard({ family, families, run, onMove }: { family: Family; familie
         </div>
       </SortableContext>
 
-      <NewItem familyId={family.id} run={run} />
+      {lang === "fr" ? (
+        <NewItem familyId={family.id} run={run} />
+      ) : (
+        <p className="border-t border-stone-100 px-4 py-2.5 text-xs text-stone-500">
+          Noms en {langName(lang)} montrés aux clients qui lisent leur page dans cette langue (vide : le français). Repassez en FR pour ajouter un élément.
+        </p>
+      )}
     </section>
   );
 }
 
-function ItemRow({ item, familyId, families, run, onMove }: { item: Item; familyId: number; families: Family[]; run: Run; onMove: (i: Item, to: number) => void }) {
+function ItemRow({
+  item,
+  familyId,
+  families,
+  run,
+  onMove,
+  lang,
+}: {
+  item: Item;
+  familyId: number;
+  families: Family[];
+  run: Run;
+  onMove: (i: Item, to: number) => void;
+  lang: EditLang;
+}) {
   const { setNodeRef, attributes, listeners, transform, transition, isDragging } = useSortable({ id: iKey(item.id) });
   const style = { transform: CSS.Translate.toString(transform), transition };
   return (
@@ -307,7 +366,17 @@ function ItemRow({ item, familyId, families, run, onMove }: { item: Item; family
         <ItemThumb item={item} />
       </td>
       <td className="px-2 py-1">
-        <InlineText key={item.name} value={item.name} label="Nom de l'élément" onSave={(v) => run(() => updateItem(item.id, v, item.expectedQty))} />
+        {lang === "fr" ? (
+          <InlineText key={item.name} value={item.name} label="Nom de l'élément" onSave={(v) => run(() => updateItem(item.id, v, item.expectedQty))} />
+        ) : (
+          <InlineText
+            key={`${lang}-${item.tr[lang]?.name ?? ""}`}
+            value={item.tr[lang]?.name ?? ""}
+            placeholder={item.name}
+            label={`Nom de l'élément en ${langName(lang)}`}
+            onSave={(v) => run(() => saveTranslation("item", item.id, lang, { name: v }))}
+          />
+        )}
       </td>
       <td className="px-2 py-1">
         <InlineNumber key={item.expectedQty} value={item.expectedQty} onSave={(n) => run(() => updateItem(item.id, item.name, n))} />
@@ -392,11 +461,24 @@ function ItemThumb({ item }: { item: Item }) {
   );
 }
 
-function InlineText({ value, onSave, className = "", label }: { value: string; onSave: (v: string) => void; className?: string; label: string }) {
+function InlineText({
+  value,
+  onSave,
+  className = "",
+  label,
+  placeholder,
+}: {
+  value: string;
+  onSave: (v: string) => void;
+  className?: string;
+  label: string;
+  placeholder?: string;
+}) {
   const [v, setV] = useState(value);
   return (
     <input
       value={v}
+      placeholder={placeholder}
       aria-label={label}
       onChange={(e) => setV(e.target.value)}
       onBlur={() => v.trim() && v.trim() !== value ? onSave(v.trim()) : setV(value)}
@@ -404,7 +486,7 @@ function InlineText({ value, onSave, className = "", label }: { value: string; o
         if (e.key === "Enter") (e.target as HTMLInputElement).blur();
         if (e.key === "Escape") { setV(value); (e.target as HTMLInputElement).blur(); }
       }}
-      className={`w-full rounded-md border border-transparent bg-transparent px-2 py-1 hover:border-stone-200 focus:border-teal-600 focus:bg-white focus:outline-none ${className}`}
+      className={`w-full rounded-md border border-transparent bg-transparent px-2 py-1 placeholder:italic placeholder:text-stone-400 hover:border-stone-200 focus:border-teal-600 focus:bg-white focus:outline-none ${className}`}
     />
   );
 }

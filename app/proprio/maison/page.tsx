@@ -5,6 +5,9 @@ import { resolveProperty } from "@/lib/properties";
 import PropertySwitcher from "@/app/proprio/PropertySwitcher";
 import { CopyFromProperty } from "@/components/guest/CopyFromProperty";
 import HouseInfoBoard from "./HouseInfoBoard";
+import { trValues } from "@/lib/edit-lang";
+import { deeplReady } from "@/lib/deepl";
+import { TranslateAll } from "@/components/translate/LangBar";
 
 export const metadata = { title: "Infos maison" };
 
@@ -14,7 +17,7 @@ export default async function MaisonPage({ searchParams }: PageProps<"/proprio/m
   const { logement } = await searchParams;
   const { all, current } = await resolveProperty(typeof logement === "string" ? logement : null);
   if (!current) return <p className="text-stone-500">Ajoutez d&apos;abord un logement.</p>;
-  const { sections, images } = await getHouseInfoWithImages(current.id);
+  const [{ sections, images }, deepl] = await Promise.all([getHouseInfoWithImages(current.id), deeplReady()]);
 
   return (
     <div className="mx-auto max-w-4xl space-y-5">
@@ -26,9 +29,12 @@ export default async function MaisonPage({ searchParams }: PageProps<"/proprio/m
             cliquez sur une section pour la modifier.
           </p>
         </div>
-        <a href={`/apercu/${current.id}`} target="_blank" rel="noreferrer" className="btn-secondary px-3 py-1.5 text-sm">
-          Aperçu client ↗
-        </a>
+        <div className="flex flex-wrap items-center gap-2">
+          <TranslateAll propertyId={current.id} deepl={deepl} />
+          <a href={`/apercu/${current.id}`} target="_blank" rel="noreferrer" className="btn-secondary px-3 py-1.5 text-sm">
+            Aperçu client ↗
+          </a>
+        </div>
       </div>
 
       <PropertySwitcher all={all} currentId={current.id} href={(id) => `/proprio/maison?logement=${id}`} />
@@ -39,8 +45,9 @@ export default async function MaisonPage({ searchParams }: PageProps<"/proprio/m
       <HouseInfoBoard
         key={current.id}
         propertyId={current.id}
-        initial={sections.map(({ id, title, icon, body }) => ({ id, title, icon, body }))}
+        initial={sections.map(({ id, title, icon, body, translations }) => ({ id, title, icon, body, tr: trValues(translations) }))}
         initialImages={images}
+        deepl={deepl}
       />
     </div>
   );

@@ -12,6 +12,8 @@ import { Section } from "./Section";
 import { PhoneSetup } from "@/components/pwa/PhoneSetup";
 import { vapidPublicKey } from "@/lib/push";
 import { deeplKeyInfo } from "@/lib/deepl";
+import { trValues } from "@/lib/edit-lang";
+import { GuestPageLang } from "./GuestPageLang";
 import { saveDeeplKey, saveAccessWindow, saveCleanerRights, saveGuestPage, saveNotifications, savePhotoRetention } from "./actions";
 
 export const metadata = { title: "Paramètres" };
@@ -78,83 +80,90 @@ export default async function SettingsPage({ searchParams }: PageProps<"/proprio
               <span className="label">Logo</span>
               <LogoPicker propertyId={current.id} url={logoUrl} />
             </div>
-            <form action={saveGuestPage} className="space-y-5">
-              <input type="hidden" name="propertyId" value={current.id} />
-              <div className="grid gap-4 sm:grid-cols-2">
-                <div className="sm:col-span-2">
-                <Field label="Langue de la page" hint="Le client peut aussi changer de langue en bas de sa page.">
-                  <select name="guestLanguage" defaultValue={current.guestLanguage} className="input">
-                    <option value="auto">Automatique (langue de la fiche client)</option>
-                    <option value="fr">Français</option>
-                    <option value="en">Anglais</option>
-                    <option value="nl">Néerlandais</option>
-                  </select>
-                </Field>
-                </div>
-                <Field label="Arrivée à partir de">
-                  <input type="time" name="checkInTime" defaultValue={current.checkInTime} className="input" />
-                </Field>
-                <Field label="Départ avant">
-                  <input type="time" name="checkOutTime" defaultValue={current.checkOutTime} className="input" />
-                </Field>
-              </div>
-
-              <fieldset className="space-y-3">
-                <legend className="text-sm font-semibold text-stone-700">Contact et urgence</legend>
-                <div className="grid gap-4 sm:grid-cols-3">
-                  <Field label="Nom">
-                    <input name="contactName" maxLength={120} defaultValue={current.contactName} className="input" />
-                  </Field>
-                  <Field label="Téléphone">
-                    <input type="tel" name="contactPhone" maxLength={40} defaultValue={current.contactPhone} className="input" />
-                  </Field>
-                  <Field label="E-mail">
-                    <input type="email" name="contactEmail" maxLength={200} defaultValue={current.contactEmail} className="input" />
-                  </Field>
-                </div>
-                <Field label="En cas d'urgence" hint="Ex. numéros utiles (112, médecin, plombier), compteur d'eau, disjoncteur.">
-                  <textarea name="emergencyInfo" rows={3} maxLength={2000} defaultValue={current.emergencyInfo} className="input" />
-                </Field>
-              </fieldset>
-
-              <fieldset className="space-y-3">
-                <legend className="text-sm font-semibold text-stone-700">Code d&apos;accès</legend>
-                <div className="grid gap-4 sm:grid-cols-3">
+            <GuestPageLang
+              propertyId={current.id}
+              fr={{ emergencyInfo: current.emergencyInfo, accessCode: current.accessCode, depositAmount: current.depositAmount, depositTerms: current.depositTerms }}
+              tr={trValues(current.translations)}
+              deepl={!!deeplInfo.source}
+            >
+              <form action={saveGuestPage} className="space-y-5">
+                <input type="hidden" name="propertyId" value={current.id} />
+                <div className="grid gap-4 sm:grid-cols-2">
                   <div className="sm:col-span-2">
-                    <Field label="Code et explication" hint="Ex. Boîte à clés à gauche de la porte, code 4821. Une réservation peut avoir son propre code.">
-                      <textarea name="accessCode" rows={2} maxLength={500} defaultValue={current.accessCode} className="input" />
-                    </Field>
-                  </div>
-                  <Field label="Montré au client" hint="Jusqu'à la fin du jour de départ.">
-                    <select name="accessCodeDaysBefore" defaultValue={String(current.accessCodeDaysBefore)} className="input">
-                      <option value="0">Le jour d&apos;arrivée</option>
-                      <option value="1">La veille de l&apos;arrivée</option>
-                      <option value="2">2 jours avant</option>
-                      <option value="3">3 jours avant</option>
-                      <option value="7">7 jours avant</option>
+                  <Field label="Langue de la page" hint="Le client peut aussi changer de langue en bas de sa page.">
+                    <select name="guestLanguage" defaultValue={current.guestLanguage} className="input">
+                      <option value="auto">Automatique (langue de la fiche client)</option>
+                      <option value="fr">Français</option>
+                      <option value="en">Anglais</option>
+                      <option value="nl">Néerlandais</option>
                     </select>
                   </Field>
-                </div>
-              </fieldset>
-
-              <fieldset className="space-y-3">
-                <legend className="text-sm font-semibold text-stone-700">Caution</legend>
-                <div className="grid gap-4 sm:grid-cols-3">
-                  <Field label="Montant" hint="Ex. 500 €. Vide : pas de caution. Sert aussi de montant par défaut dans le suivi de chaque réservation.">
-                    <input name="depositAmount" maxLength={60} defaultValue={current.depositAmount} className="input" />
+                  </div>
+                  <Field label="Arrivée à partir de">
+                    <input type="time" name="checkInTime" defaultValue={current.checkInTime} className="input" />
                   </Field>
-                  <div className="sm:col-span-2">
-                    <Field label="Conditions de retenue" hint="Ce qui peut être retenu en cas d'anomalie, et quand la caution est rendue.">
-                      <textarea name="depositTerms" rows={3} maxLength={4000} defaultValue={current.depositTerms} className="input" />
+                  <Field label="Départ avant">
+                    <input type="time" name="checkOutTime" defaultValue={current.checkOutTime} className="input" />
+                  </Field>
+                </div>
+
+                <fieldset className="space-y-3">
+                  <legend className="text-sm font-semibold text-stone-700">Contact et urgence</legend>
+                  <div className="grid gap-4 sm:grid-cols-3">
+                    <Field label="Nom">
+                      <input name="contactName" maxLength={120} defaultValue={current.contactName} className="input" />
+                    </Field>
+                    <Field label="Téléphone">
+                      <input type="tel" name="contactPhone" maxLength={40} defaultValue={current.contactPhone} className="input" />
+                    </Field>
+                    <Field label="E-mail">
+                      <input type="email" name="contactEmail" maxLength={200} defaultValue={current.contactEmail} className="input" />
                     </Field>
                   </div>
-                </div>
-              </fieldset>
+                  <Field label="En cas d'urgence" hint="Ex. numéros utiles (112, médecin, plombier), compteur d'eau, disjoncteur.">
+                    <textarea name="emergencyInfo" rows={3} maxLength={2000} defaultValue={current.emergencyInfo} className="input" />
+                  </Field>
+                </fieldset>
 
-              <div className="flex flex-wrap gap-3">
-                <button className="btn-primary">Enregistrer la page client</button>
-              </div>
-            </form>
+                <fieldset className="space-y-3">
+                  <legend className="text-sm font-semibold text-stone-700">Code d&apos;accès</legend>
+                  <div className="grid gap-4 sm:grid-cols-3">
+                    <div className="sm:col-span-2">
+                      <Field label="Code et explication" hint="Ex. Boîte à clés à gauche de la porte, code 4821. Une réservation peut avoir son propre code.">
+                        <textarea name="accessCode" rows={2} maxLength={500} defaultValue={current.accessCode} className="input" />
+                      </Field>
+                    </div>
+                    <Field label="Montré au client" hint="Jusqu'à la fin du jour de départ.">
+                      <select name="accessCodeDaysBefore" defaultValue={String(current.accessCodeDaysBefore)} className="input">
+                        <option value="0">Le jour d&apos;arrivée</option>
+                        <option value="1">La veille de l&apos;arrivée</option>
+                        <option value="2">2 jours avant</option>
+                        <option value="3">3 jours avant</option>
+                        <option value="7">7 jours avant</option>
+                      </select>
+                    </Field>
+                  </div>
+                </fieldset>
+
+                <fieldset className="space-y-3">
+                  <legend className="text-sm font-semibold text-stone-700">Caution</legend>
+                  <div className="grid gap-4 sm:grid-cols-3">
+                    <Field label="Montant" hint="Ex. 500 €. Vide : pas de caution. Sert aussi de montant par défaut dans le suivi de chaque réservation.">
+                      <input name="depositAmount" maxLength={60} defaultValue={current.depositAmount} className="input" />
+                    </Field>
+                    <div className="sm:col-span-2">
+                      <Field label="Conditions de retenue" hint="Ce qui peut être retenu en cas d'anomalie, et quand la caution est rendue.">
+                        <textarea name="depositTerms" rows={3} maxLength={4000} defaultValue={current.depositTerms} className="input" />
+                      </Field>
+                    </div>
+                  </div>
+                </fieldset>
+
+                <div className="flex flex-wrap gap-3">
+                  <button className="btn-primary">Enregistrer la page client</button>
+                </div>
+              </form>
+            </GuestPageLang>
           </Section>
 
           <Section id="lien" title={`Lien du client${forName}`} summary={`Ouvert ${current.guestDaysBefore} j avant l'arrivée, jusqu'à ${current.guestDaysAfter} j après le départ`} open={openKey === "lien"}>
@@ -206,7 +215,7 @@ export default async function SettingsPage({ searchParams }: PageProps<"/proprio
       <Section id="traduction" title="Traduction automatique (DeepL)" summary={deeplInfo.source ? "Clé enregistrée" : "Aucune clé"} open={openKey === "traduction"}>
         <div>
           <p className="mt-1 text-sm text-stone-600">
-            Pour le bouton « Traduire » de la page <Link href="/proprio/traductions" className="text-teal-700 hover:underline">Traductions</Link>.
+            Pour les boutons « Traduire » des pages Infos maison, Inventaire et Paramètres.
             Créez une clé gratuite « API Free » sur{" "}
             <a href="https://www.deepl.com/pro-api" target="_blank" rel="noreferrer" className="text-teal-700 hover:underline">deepl.com/pro-api</a>{" "}
             (500 000 caractères par mois), puis collez-la ici. Elle est enregistrée chiffrée et n&apos;est plus jamais affichée.
