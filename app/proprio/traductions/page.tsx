@@ -78,7 +78,7 @@ export default async function TranslationsPage({ searchParams }: PageProps<"/pro
     .map((g) => ({ ...g, entries: onlyMissing ? g.entries.filter((x) => trState(x.row, x.field, x.fr) !== "ok") : g.entries }))
     .filter((g) => g.entries.length > 0);
   const base = `/proprio/traductions?logement=${current.id}`;
-  const auto = deeplReady();
+  const auto = await deeplReady();
 
   return (
     <div className="mx-auto max-w-4xl space-y-5">
@@ -117,7 +117,8 @@ export default async function TranslationsPage({ searchParams }: PageProps<"/pro
             </div>
           ) : (
             <p className="rounded-lg bg-stone-100 px-3 py-2 text-sm text-stone-600">
-              Le bouton « Traduire » apparaîtra ici une fois la clé DeepL ajoutée sur Vercel (variable DEEPL_API_KEY).
+              Le bouton « Traduire » apparaîtra ici une fois la clé DeepL ajoutée dans{" "}
+              <Link href="/proprio/parametres#traduction" className="text-teal-700 underline">Paramètres</Link>.
             </p>
           )}
           {shown.map((g) => (

@@ -1,9 +1,34 @@
 import "server-only";
+import { prisma } from "@/lib/db";
+import { open } from "@/lib/secret-box";
 
 // Traduction automatique avec DeepL (bouton « Traduire » de la page Traductions).
-// Clé dans la variable d'environnement DEEPL_API_KEY (Vercel) ; une clé gratuite se termine par « :fx ».
+// Clé saisie dans Paramètres (chiffrée en base), sinon variable d'environnement DEEPL_API_KEY.
+// Une clé gratuite se termine par « :fx ».
 
-export const deeplReady = () => Boolean(process.env.DEEPL_API_KEY);
+export type DeeplKeyInfo = { source: "app" | "env" | null; hint: string | null; unreadable: boolean };
+
+async function storedKey() {
+  const row = await prisma.appSettings.findUnique({ where: { id: 1 }, select: { deeplKey: true } });
+  return { sealed: row?.deeplKey ?? null, plain: open(row?.deeplKey) };
+}
+
+export async function getDeeplKey(): Promise<string | null> {
+  return (await storedKey()).plain || process.env.DEEPL_API_KEY || null;
+}
+
+/** Pour Paramètres : d'où vient la clé et ses 4 derniers caractères, jamais la clé elle-même. */
+export async function deeplKeyInfo(): Promise<DeeplKeyInfo> {
+  const { sealed, plain } = await storedKey();
+  const k = plain || process.env.DEEPL_API_KEY || null;
+  return {
+    source: plain ? "app" : process.env.DEEPL_API_KEY ? "env" : null,
+    hint: k ? `…${k.slice(-6)}` : null,
+    unreadable: Boolean(sealed && !plain),
+  };
+}
+
+export const deeplReady = async () => Boolean(await getDeeplKey());
 
 const TARGET = { en: "EN-GB", nl: "NL" } as const;
 
@@ -11,9 +36,9 @@ const TARGET = { en: "EN-GB", nl: "NL" } as const;
 const KEEP = /^\s*!\[[^\]]*\]\([^)]*\)\s*$/;
 
 /** Traduit des textes français. Les lignes vides et les lignes d'image sont gardées à l'identique. */
-export async function deeplTranslate(texts: string[], lang: "en" | "nl"): Promise<string[]> {
-  const key = process.env.DEEPL_API_KEY;
-  if (!key) throw new Error("Traduction automatique non configurée (clé DeepL manquante).");
+export async function deeplTranslate(texts: string[], lang: "en" | "nl", keyOverride?: string): Promise<string[]> {
+  const key = keyOverride || (await getDeeplKey());
+  if (!key) throw new Error("Traduction automatique non configurée : ajoutez la clé DeepL dans Paramètres.");
 
   // Une requête pour toutes les lignes à traduire, puis on recolle chaque texte.
   const split = texts.map((t) => t.replace(/\r\n/g, "\n").split("\n"));
@@ -29,7 +54,7 @@ export async function deeplTranslate(texts: string[], lang: "en" | "nl"): Promis
     cache: "no-store",
   }).catch(() => null);
   if (!res) throw new Error("DeepL est injoignable pour le moment, réessayez.");
-  if (res.status === 403) throw new Error("Clé DeepL refusée : vérifiez DEEPL_API_KEY sur Vercel.");
+  if (res.status === 403) throw new Error("Clé DeepL refusée : vérifiez-la dans Paramètres.");
   if (res.status === 456) throw new Error("Quota DeepL du mois épuisé.");
   if (!res.ok) throw new Error(`DeepL a refusé la traduction (erreur ${res.status}).`);
   const data = (await res.json()) as { translations: { text: string }[] };

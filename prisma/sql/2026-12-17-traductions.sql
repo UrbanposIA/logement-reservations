@@ -14,3 +14,6 @@ ALTER TABLE "HouseInfoSection" ADD COLUMN     "translations" JSONB NOT NULL DEFA
 -- AlterTable
 ALTER TABLE "InventoryItem" ADD COLUMN     "translations" JSONB NOT NULL DEFAULT '{}';
 
+
+-- Clé DeepL saisie dans Paramètres (chiffrée par lib/secret-box.ts).
+ALTER TABLE "AppSettings" ADD COLUMN "deeplKey" TEXT;

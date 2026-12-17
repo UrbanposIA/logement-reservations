@@ -86,6 +86,8 @@ model AppSettings {
   notifyMessages       Boolean  @default(true)
   notifyAnomalies      Boolean  @default(true)
   notifyExitToClose    Boolean  @default(true)
+  // Clé API DeepL (bouton Traduire), chiffrée par lib/secret-box.ts ; jamais renvoyée au navigateur.
+  deeplKey             String?
   updatedAt            DateTime @updatedAt
 }
 
