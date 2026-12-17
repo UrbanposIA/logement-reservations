@@ -3,7 +3,9 @@
 import { syncCleaningTask } from "@/lib/cleaning";
 import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
-import { prisma } from "@/lib/db";
+import { basePrisma, prisma } from "@/lib/db";
+import { memberOfCurrentOrg } from "@/lib/members";
+import { requireOrgId } from "@/lib/tenant";
 import { hashPassword, requireOwner } from "@/lib/auth";
 import { newToken } from "@/lib/token";
 import { deletePhoto } from "@/lib/storage";
@@ -241,8 +243,13 @@ export async function createAccount(_prev: FormState, fd: FormData): Promise<For
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return fail("Adresse e-mail non valide.");
   if (password.length < 12) return fail("Le mot de passe doit faire au moins 12 caractères.");
   const role = str(fd, "role", 20) === "proprietaire" ? "proprietaire" : "menage";
-  if (await prisma.user.findUnique({ where: { email } })) return fail("Un compte existe déjà avec cet e-mail.");
-  await prisma.user.create({ data: { name, email, role, passwordHash: await hashPassword(password) } });
+  // Adresse unique sur toute la plateforme (tous espaces confondus).
+  if (await basePrisma.user.findUnique({ where: { email } })) return fail("Un compte existe déjà avec cet e-mail.");
+  const organizationId = await requireOrgId();
+  // Client brut : le nouveau compte n'est membre de l'espace qu'une fois créé (RLS sur User).
+  await basePrisma.user.create({
+    data: { name, email, role, passwordHash: await hashPassword(password), memberships: { create: { organizationId, role } } },
+  });
   revalidatePath("/proprio/equipe");
   return { n: Date.now() };
 }
@@ -250,8 +257,8 @@ export async function createAccount(_prev: FormState, fd: FormData): Promise<For
 export async function setUserActive(userId: number, active: boolean) {
   const me = await requireOwner();
   if (userId === me.id) return;
-  await prisma.user.update({ where: { id: userId }, data: { active } });
-  if (!active) await prisma.session.deleteMany({ where: { userId } });
+  const { count } = await prisma.user.updateMany({ where: { id: userId, ...(await memberOfCurrentOrg()) }, data: { active } });
+  if (count && !active) await prisma.session.deleteMany({ where: { userId } });
   revalidatePath("/proprio/equipe");
 }
 
@@ -260,7 +267,7 @@ export async function resetPassword(_prev: FormState, fd: FormData): Promise<For
   const userId = Number(fd.get("userId"));
   const password = String(fd.get("password") ?? "");
   if (password.length < 12) return { error: "Au moins 12 caractères.", n: Date.now() };
-  const u = await prisma.user.findUnique({ where: { id: userId } });
+  const u = await prisma.user.findFirst({ where: { id: userId, ...(await memberOfCurrentOrg()) } });
   // Tous les comptes sauf le sien (qui se change avec npm run create-user).
   if (!u || u.id === me.id) return { error: "Compte introuvable.", n: Date.now() };
   await prisma.user.update({ where: { id: userId }, data: { passwordHash: await hashPassword(password) } });

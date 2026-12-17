@@ -1,7 +1,7 @@
 import "server-only";
 import { cache } from "react";
 import { redirect } from "next/navigation";
-import { prisma } from "@/lib/db";
+import { findAppSettingsRow, saveAppSettingsRow } from "@/lib/app-settings-row";
 import { requireCleaner, type SessionUser } from "@/lib/auth";
 import { CLEANER_PERMISSIONS, type CleanerPermission } from "@/lib/permissions";
 
@@ -9,7 +9,7 @@ const DEFAULT_PERMISSIONS: CleanerPermission[] = ["sorties", "planning"];
 
 /** Réglages généraux (valeurs par défaut tant que rien n'est enregistré). */
 export const getAppSettings = cache(async () => {
-  const row = await prisma.appSettings.findUnique({ where: { id: 1 } });
+  const row = await findAppSettingsRow();
   return {
     cleanerPermissions: row?.cleanerPermissions ?? DEFAULT_PERMISSIONS,
     photoRetentionMonths: row?.photoRetentionMonths ?? null,
@@ -25,7 +25,7 @@ export async function updateAppSettings(data: {
   notifyAnomalies?: boolean;
   notifyExitToClose?: boolean;
 }) {
-  await prisma.appSettings.upsert({ where: { id: 1 }, create: { id: 1, ...data }, update: data });
+  await saveAppSettingsRow({ ...data });
 }
 
 /** Droits des comptes ménage (réglage commun à toute l'équipe). */
@@ -36,11 +36,7 @@ export const getCleanerPermissions = cache(async (): Promise<CleanerPermission[]
 
 export async function saveCleanerPermissions(perms: string[]) {
   const valid = CLEANER_PERMISSIONS.map((p) => p.key).filter((k) => perms.includes(k));
-  await prisma.appSettings.upsert({
-    where: { id: 1 },
-    create: { id: 1, cleanerPermissions: valid },
-    update: { cleanerPermissions: valid },
-  });
+  await saveAppSettingsRow({ cleanerPermissions: valid });
 }
 
 /** Ce que l'utilisateur connecté peut faire : tout pour un propriétaire, selon les réglages pour le ménage. */

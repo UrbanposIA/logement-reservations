@@ -3,6 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { prisma } from "@/lib/db";
+import { saveAppSettingsRow } from "@/lib/app-settings-row";
 import { requireOwner } from "@/lib/auth";
 import { saveCleanerPermissions, updateAppSettings } from "@/lib/settings";
 import { RETENTION_CHOICES } from "@/lib/photo-retention";
@@ -97,7 +98,7 @@ export async function saveDeeplKey(fd: FormData) {
   const back = (q: string) => redirect(`/proprio/parametres?${q}#traduction`);
 
   if (op === "supprimer") {
-    await prisma.appSettings.upsert({ where: { id: 1 }, create: { id: 1, deeplKey: null }, update: { deeplKey: null } });
+    await saveAppSettingsRow({ deeplKey: null });
     back("ok=deepl-supprimee");
   }
   // Tester : la clé tapée si elle est remplie, sinon celle déjà enregistrée.
@@ -110,7 +111,7 @@ export async function saveDeeplKey(fd: FormData) {
   }
   const refused = error?.startsWith("Clé DeepL refusée");
   if (op === "enregistrer" && typed && !refused) {
-    await prisma.appSettings.upsert({ where: { id: 1 }, create: { id: 1, deeplKey: seal(typed) }, update: { deeplKey: seal(typed) } });
+    await saveAppSettingsRow({ deeplKey: seal(typed) });
     revalidatePath("/proprio", "layout");
   }
   const saved = op === "enregistrer" && typed && !refused ? "ok=deepl&" : "";
@@ -124,11 +125,11 @@ export async function saveEmailSettings(fd: FormData) {
   const back = (q: string) => redirect(`/proprio/parametres?${q}#emails`);
   const off = { emailAuto: false, emailReminder: false, emailDeparture: false, emailReview: false };
   if (fd.get("op") === "supprimer-cle") {
-    await prisma.appSettings.upsert({ where: { id: 1 }, create: { id: 1, resendKey: null, ...off }, update: { resendKey: null, ...off } });
+    await saveAppSettingsRow({ resendKey: null, ...off });
     back("ok=email-cle-supprimee");
   }
   if (fd.get("op") === "supprimer-smtp") {
-    await prisma.appSettings.upsert({ where: { id: 1 }, create: { id: 1, smtpPass: null, ...off }, update: { smtpPass: null, ...off } });
+    await saveAppSettingsRow({ smtpPass: null, ...off });
     back("ok=email-smtp-supprime");
   }
   const err = (m: string) => back(`email=erreur&msg=${encodeURIComponent(m)}`);
@@ -156,7 +157,7 @@ export async function saveEmailSettings(fd: FormData) {
     ...(key ? { resendKey: seal(key) } : {}),
     ...(pass ? { smtpPass: seal(pass) } : {}),
   };
-  await prisma.appSettings.upsert({ where: { id: 1 }, create: { id: 1, ...data }, update: data });
+  await saveAppSettingsRow({ ...data });
   revalidatePath("/proprio", "layout");
   back("ok=emails");
 }

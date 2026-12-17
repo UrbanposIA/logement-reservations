@@ -2,6 +2,7 @@ import "server-only";
 import { after } from "next/server";
 import * as webpush from "web-push";
 import { prisma } from "@/lib/db";
+import { memberOfCurrentOrg } from "@/lib/members";
 import { getAppSettings, getCleanerPermissions } from "@/lib/settings";
 
 // Alertes sur le téléphone (notifications push Web), sans e-mail.
@@ -43,7 +44,7 @@ async function recipients(kinds: PushKind[]): Promise<{ id: number; role: string
   if (!enabled.length) return [];
   const roles = ["proprietaire"];
   if (enabled.includes("messages") && (await getCleanerPermissions()).includes("messages")) roles.push("menage");
-  const users = await prisma.user.findMany({ where: { active: true, role: { in: roles } }, select: { id: true, role: true } });
+  const users = await prisma.user.findMany({ where: { active: true, role: { in: roles }, ...(await memberOfCurrentOrg()) }, select: { id: true, role: true } });
   return users;
 }
 

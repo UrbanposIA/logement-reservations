@@ -25,7 +25,7 @@ export type EmailConfig = {
 };
 
 export async function emailConfig(): Promise<EmailConfig> {
-  const row = await prisma.appSettings.findUnique({ where: { id: 1 } });
+  const row = await prisma.appSettings.findFirst();
   const key = open(row?.resendKey);
   const pass = open(row?.smtpPass);
   const provider: Provider = row?.emailProvider === "smtp" ? "smtp" : "resend";

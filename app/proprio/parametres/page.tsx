@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { prisma } from "@/lib/db";
+import { memberOfCurrentOrg } from "@/lib/members";
 import { requireOwner } from "@/lib/auth";
 import { resolveProperty } from "@/lib/properties";
 import { getAppSettings, getCleanerPermissions } from "@/lib/settings";
@@ -54,7 +55,7 @@ export default async function SettingsPage({ searchParams }: PageProps<"/proprio
     resolveProperty(typeof logement === "string" ? logement : null),
     getCleanerPermissions(),
     getAppSettings(),
-    prisma.user.count({ where: { role: "menage", active: true } }),
+    prisma.user.count({ where: { role: "menage", active: true, ...(await memberOfCurrentOrg()) } }),
     prisma.inspectionPhoto.count(),
     prisma.pushSubscription.count({ where: { userId: user.id } }),
   ]);
