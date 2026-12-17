@@ -22,7 +22,7 @@ import { GUEST_TEXT, type GuestText, type Lang } from "@/lib/guest/i18n";
 import { PhotoStrip, type Photo } from "@/components/guest/PhotoStrip";
 import { SignaturePad } from "@/components/SignaturePad";
 
-type Item = { id: number; category: string; name: string; expectedQty: number; photoUrl?: string | null };
+type Item = { id: number; category: string; categoryLabel?: string; name: string; expectedQty: number; photoUrl?: string | null };
 type Check = { itemId: number; status: string; qty: number | null; comment: string | null };
 type Target = { kind: "entree"; token: string } | { kind: "sortie"; reservationId: number };
 type CheckInput = { itemId: number; status: CheckStatus; qty: number | null; comment: string | null };
@@ -274,7 +274,7 @@ export function InventoryChecklist({
   const groupSection = ([category, catItems]: [string, Item[]], big: boolean) => (
     <section key={category} className="rounded-2xl border border-stone-200 bg-white">
       <header className="flex items-center justify-between gap-2 border-b border-stone-100 px-4 py-3">
-        <h3 className={big ? "text-lg font-semibold" : "font-semibold"}>{category}</h3>
+        <h3 className={big ? "text-lg font-semibold" : "font-semibold"}>{catItems[0]?.categoryLabel ?? category}</h3>
         {!readOnly && !big && catItems.some((it) => !checks[it.id]) && (
           <button
             type="button"
@@ -407,7 +407,7 @@ export function InventoryChecklist({
                 }`}
               >
                 {complete && "✓ "}
-                {category}
+                {catItems[0]?.categoryLabel ?? category}
               </button>
             );
           })}

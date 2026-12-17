@@ -10,7 +10,8 @@ import PropertySwitcher from "../PropertySwitcher";
 import { LogoPicker } from "./LogoPicker";
 import { PhoneSetup } from "@/components/pwa/PhoneSetup";
 import { vapidPublicKey } from "@/lib/push";
-import { saveAccessWindow, saveCleanerRights, saveGuestPage, saveNotifications, savePhotoRetention } from "./actions";
+import { deeplKeyInfo } from "@/lib/deepl";
+import { saveDeeplKey, saveAccessWindow, saveCleanerRights, saveGuestPage, saveNotifications, savePhotoRetention } from "./actions";
 
 export const metadata = { title: "Paramètres" };
 
@@ -20,11 +21,14 @@ const OK_TEXT: Record<string, string> = {
   droits: "Droits de l'équipe ménage enregistrés.",
   notifications: "Notifications enregistrées.",
   photos: "Conservation des photos enregistrée.",
+  deepl: "Clé DeepL enregistrée.",
+  "deepl-test": "La clé DeepL fonctionne.",
+  "deepl-supprimee": "Clé DeepL supprimée.",
 };
 
 export default async function SettingsPage({ searchParams }: PageProps<"/proprio/parametres">) {
   const user = await requireOwner();
-  const { logement, ok } = await searchParams;
+  const { logement, ok, deepl, msg, essai } = await searchParams;
   const [{ all, current }, perms, settings, cleanerCount, photoCount, devices] = await Promise.all([
     resolveProperty(typeof logement === "string" ? logement : null),
     getCleanerPermissions(),
@@ -33,6 +37,7 @@ export default async function SettingsPage({ searchParams }: PageProps<"/proprio
     prisma.inspectionPhoto.count(),
     prisma.pushSubscription.count({ where: { userId: user.id } }),
   ]);
+  const deeplInfo = await deeplKeyInfo();
   const expired = settings.photoRetentionMonths ? await countExpiredPhotos(settings.photoRetentionMonths) : 0;
   const logoUrl = current?.logoKey ? await photoUrl(current.logoKey).catch(() => null) : null;
   const okText = typeof ok === "string" ? OK_TEXT[ok] : undefined;
@@ -194,6 +199,41 @@ export default async function SettingsPage({ searchParams }: PageProps<"/proprio
             ))}
           </ul>
           <button className="btn-primary">Enregistrer les droits</button>
+        </form>
+      </section>
+
+      <section id="traduction" className="card scroll-mt-4 space-y-4">
+        <div>
+          <h2 className="font-semibold">Traduction automatique (DeepL)</h2>
+          <p className="mt-1 text-sm text-stone-600">
+            Pour le bouton « Traduire » de la page <Link href="/proprio/traductions" className="text-teal-700 hover:underline">Traductions</Link>.
+            Créez une clé gratuite « API Free » sur{" "}
+            <a href="https://www.deepl.com/pro-api" target="_blank" rel="noreferrer" className="text-teal-700 hover:underline">deepl.com/pro-api</a>{" "}
+            (500 000 caractères par mois), puis collez-la ici. Elle est enregistrée chiffrée et n&apos;est plus jamais affichée.
+          </p>
+        </div>
+        <p className="text-sm">
+          {deeplInfo.source === "app" && <span className="rounded-full bg-emerald-50 px-2.5 py-1 text-emerald-800">Clé enregistrée ({deeplInfo.hint})</span>}
+          {deeplInfo.source === "env" && <span className="rounded-full bg-emerald-50 px-2.5 py-1 text-emerald-800">Clé fournie par le serveur ({deeplInfo.hint})</span>}
+          {!deeplInfo.source && <span className="rounded-full bg-stone-100 px-2.5 py-1 text-stone-600">Aucune clé : le bouton Traduire est masqué</span>}
+          {deeplInfo.unreadable && <span className="ml-2 text-amber-800">La clé enregistrée est illisible, saisissez-la à nouveau.</span>}
+        </p>
+        {deepl === "erreur" && typeof msg === "string" && <p className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">{msg}</p>}
+        {typeof essai === "string" && essai && <p className="text-sm text-stone-600">Essai : « Bienvenue dans la maison » → « {essai} »</p>}
+        <form action={saveDeeplKey} className="flex flex-col gap-2 sm:flex-row">
+          <input
+            name="deeplKey"
+            type="password"
+            autoComplete="off"
+            placeholder={deeplInfo.source === "app" ? "Nouvelle clé (laisser vide pour tester l'actuelle)" : "Clé API DeepL"}
+            className="input font-mono text-sm"
+            aria-label="Clé API DeepL"
+          />
+          <button name="op" value="enregistrer" className="btn-primary whitespace-nowrap">Enregistrer</button>
+          <button name="op" value="tester" className="btn-secondary whitespace-nowrap">Tester</button>
+          {deeplInfo.source === "app" && (
+            <button name="op" value="supprimer" className="btn-secondary whitespace-nowrap text-red-700">Supprimer</button>
+          )}
         </form>
       </section>
 

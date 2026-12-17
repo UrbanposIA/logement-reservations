@@ -5,6 +5,7 @@ import { findReservationByToken } from "@/lib/access";
 import { getUser } from "@/lib/auth";
 import { getGuestData } from "@/lib/guest/data";
 import { stayExtras } from "@/lib/guest/extras";
+import { localize } from "@/lib/content-i18n";
 import { formatDayIn, isFuture } from "@/lib/guest/format";
 import { GUEST_TEXT, guestLang, LOCALES } from "@/lib/guest/i18n";
 import { photoUrl } from "@/lib/storage";
@@ -34,8 +35,10 @@ export default async function GuestPage({ params, searchParams }: PageProps<"/s/
   if (!access) notFound();
 
   const { reservation, client, open, opensAt, closesAt, days } = access;
-  const property = reservation.property;
-  const lang = guestLang(langParam, property.guestLanguage, client.language);
+  const lang0 = guestLang(langParam, reservation.property.guestLanguage, client.language);
+  // Textes du propriétaire dans la langue de la page (français si pas de traduction).
+  const property = localize(reservation.property, ["emergencyInfo", "depositAmount", "depositTerms", "accessCode"], lang0);
+  const lang = lang0;
   const t = GUEST_TEXT[lang];
   const locale = LOCALES[lang];
   const day = (d: Date) => formatDayIn(d, locale);
@@ -82,9 +85,9 @@ export default async function GuestPage({ params, searchParams }: PageProps<"/s/
         firstName={client.firstName}
         checkIn={reservation.checkIn}
         checkOut={reservation.checkOut}
-        data={await getGuestData(reservation)}
+        data={await getGuestData(reservation, lang)}
         readOnly={preview}
-        extras={stayExtras(reservation, isOwner)}
+        extras={stayExtras({ ...reservation, property }, isOwner)}
       />
     </Shell>
   );

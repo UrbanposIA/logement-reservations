@@ -2,6 +2,7 @@ import "server-only";
 import { prisma } from "@/lib/db";
 import { convertStoredHeic, photoUrl, photoUrls } from "@/lib/storage";
 import { imageKeys } from "@/lib/house-images";
+import { localize, tr } from "@/lib/content-i18n";
 
 export async function getHouseInfo(propertyId: number) {
   return prisma.houseInfoSection.findMany({ where: { propertyId }, orderBy: [{ order: "asc" }, { id: "asc" }] });
@@ -32,12 +33,12 @@ export async function repairHeicGallery(propertyId: number) {
 }
 
 /** Photos du logement, dans l'ordre choisi, avec leur URL temporaire. */
-export async function getPropertyGallery(propertyId: number) {
+export async function getPropertyGallery(propertyId: number, lang = "fr") {
   const rows = await prisma.propertyPhoto.findMany({ where: { propertyId }, orderBy: [{ order: "asc" }, { id: "asc" }] });
   const urls = await photoUrls(rows.map((r) => r.key));
   return rows.flatMap((r) => {
     const url = urls.get(r.key);
-    return url ? [{ id: r.id, url, caption: r.caption }] : [];
+    return url ? [{ id: r.id, url, caption: tr(r, "caption", lang) }] : [];
   });
 }
 
@@ -91,15 +92,33 @@ export async function getPhotos(reservationId: number, phase: "entree" | "sortie
   return views.filter((v): v is PhotoView => v !== null);
 }
 
-export async function getGuestData(reservation: { id: number; propertyId: number }) {
-  const [house, items, checks, submission, messages, photos, gallery] = await Promise.all([
+/** Noms des familles d'inventaire dans la langue demandée (clé : nom français). */
+async function familyLabels(propertyId: number, lang: string) {
+  const families = await prisma.inventoryCategory.findMany({ where: { propertyId } });
+  return new Map(families.map((f) => [f.name, tr(f, "name", lang)]));
+}
+
+/** Données de la page client. Le contenu du propriétaire est traduit si une traduction existe (lang = fr | en | nl). */
+export async function getGuestData(reservation: { id: number; propertyId: number }, lang = "fr") {
+  const [house, items, labels, checks, submission, messages, photos, gallery] = await Promise.all([
     getHouseInfoWithImages(reservation.propertyId),
     getActiveInventory(reservation.propertyId).then(withItemPhotos),
+    familyLabels(reservation.propertyId, lang),
     prisma.inventoryCheck.findMany({ where: { reservationId: reservation.id } }),
     prisma.inventorySubmission.findUnique({ where: { reservationId: reservation.id } }),
     prisma.guestMessage.findMany({ where: { reservationId: reservation.id }, orderBy: { createdAt: "asc" } }),
     getPhotos(reservation.id, "entree"),
-    getPropertyGallery(reservation.propertyId),
+    getPropertyGallery(reservation.propertyId, lang),
   ]);
-  return { sections: house.sections, images: house.images, items, checks, submission, messages, photos, gallery };
+  return {
+    sections: house.sections.map((x) => localize(x, ["title", "body"], lang)),
+    images: house.images,
+    // `category` reste le nom français (clé des actions) ; `categoryLabel` est le nom affiché.
+    items: items.map((i) => ({ ...localize(i, ["name"], lang), categoryLabel: labels.get(i.category) ?? i.category })),
+    checks,
+    submission,
+    messages,
+    photos,
+    gallery,
+  };
 }

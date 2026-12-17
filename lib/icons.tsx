@@ -1,5 +1,5 @@
 // Icônes : emojis pour les sections « Infos maison » (choix d'Alex, 16/12), icônes dessinées pour le menu.
-import { Bell, BarChart3, Building2, Calendar, ClipboardCheck, House, Info, List, MessageSquare, Package, Settings, UserRound, Users, type LucideIcon } from "lucide-react";
+import { Bell, BarChart3, Building2, Calendar, ClipboardCheck, House, Info, Languages, List, MessageSquare, Package, Settings, UserRound, Users, type LucideIcon } from "lucide-react";
 
 /** Bibliothèque d'emojis des sections « Infos maison », par thème. On enregistre l'emoji lui-même. */
 export const HOUSE_ICON_GROUPS: { group: string; icons: { emoji: string; label: string }[] }[] = [
@@ -225,6 +225,7 @@ export const NAV_ICONS: Record<string, LucideIcon> = {
   settings: Settings,
   bell: Bell,
   chart: BarChart3,
+  languages: Languages,
 };
 
 /** Affiche l'icône d'une section (emoji). */

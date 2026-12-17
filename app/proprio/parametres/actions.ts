@@ -7,6 +7,8 @@ import { requireOwner } from "@/lib/auth";
 import { saveCleanerPermissions, updateAppSettings } from "@/lib/settings";
 import { RETENTION_CHOICES } from "@/lib/photo-retention";
 import { ACCESS_LIMIT_DAYS } from "@/lib/permissions";
+import { deeplTranslate } from "@/lib/deepl";
+import { seal } from "@/lib/secret-box";
 
 function days(fd: FormData, key: string) {
   const n = Math.round(Number(fd.get(key)));
@@ -81,4 +83,33 @@ export async function savePhotoRetention(fd: FormData) {
   const n = Number(fd.get("months"));
   await updateAppSettings({ photoRetentionMonths: (RETENTION_CHOICES as readonly number[]).includes(n) ? n : null });
   redirect("/proprio/parametres?ok=photos#photos");
+}
+
+/** Clé DeepL : enregistrer (chiffrée), tester ou supprimer. */
+export async function saveDeeplKey(fd: FormData) {
+  await requireOwner();
+  const op = String(fd.get("op") ?? "");
+  const typed = String(fd.get("deeplKey") ?? "").trim().slice(0, 200);
+  const back = (q: string) => redirect(`/proprio/parametres?${q}#traduction`);
+
+  if (op === "supprimer") {
+    await prisma.appSettings.upsert({ where: { id: 1 }, create: { id: 1, deeplKey: null }, update: { deeplKey: null } });
+    back("ok=deepl-supprimee");
+  }
+  // Tester : la clé tapée si elle est remplie, sinon celle déjà enregistrée.
+  let result: string | null = null;
+  let error: string | null = null;
+  try {
+    [result] = await deeplTranslate(["Bienvenue dans la maison"], "en", typed || undefined);
+  } catch (e) {
+    error = e instanceof Error ? e.message : "Erreur";
+  }
+  const refused = error?.startsWith("Clé DeepL refusée");
+  if (op === "enregistrer" && typed && !refused) {
+    await prisma.appSettings.upsert({ where: { id: 1 }, create: { id: 1, deeplKey: seal(typed) }, update: { deeplKey: seal(typed) } });
+    revalidatePath("/proprio", "layout");
+  }
+  const saved = op === "enregistrer" && typed && !refused ? "ok=deepl&" : "";
+  if (error) back(`${saved}deepl=erreur&msg=${encodeURIComponent(error)}`);
+  back(`${saved || "ok=deepl-test&"}essai=${encodeURIComponent(result ?? "")}`);
 }
