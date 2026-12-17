@@ -1,6 +1,8 @@
 import { connection } from "next/server";
 import { requireOwner } from "@/lib/auth";
 import { loadInventoryBoard } from "@/lib/inventory";
+import { deeplReady } from "@/lib/deepl";
+import { TranslateAll } from "@/components/translate/LangBar";
 import { resolveProperty } from "@/lib/properties";
 import PropertySwitcher from "@/app/proprio/PropertySwitcher";
 import { CopyFromProperty } from "@/components/guest/CopyFromProperty";
@@ -14,7 +16,7 @@ export default async function InventairePage({ searchParams }: PageProps<"/propr
   const { logement } = await searchParams;
   const { all: properties, current } = await resolveProperty(typeof logement === "string" ? logement : null);
   if (!current) return <p className="text-stone-500">Ajoutez d&apos;abord un logement.</p>;
-  const { families, archived } = await loadInventoryBoard(current.id);
+  const [{ families, archived }, deepl] = await Promise.all([loadInventoryBoard(current.id), deeplReady()]);
   const total = families.reduce((n, f) => n + f.items.length, 0);
 
   return (
@@ -27,15 +29,18 @@ export default async function InventairePage({ searchParams }: PageProps<"/propr
             {total} élément{total > 1 ? "s" : ""}.
           </p>
         </div>
-        <a href={`/apercu/${current.id}`} target="_blank" rel="noreferrer" className="btn-secondary px-3 py-1.5 text-sm">
-          Aperçu client ↗
-        </a>
+        <div className="flex flex-wrap items-center gap-2">
+          <TranslateAll propertyId={current.id} deepl={deepl} />
+          <a href={`/apercu/${current.id}`} target="_blank" rel="noreferrer" className="btn-secondary px-3 py-1.5 text-sm">
+            Aperçu client ↗
+          </a>
+        </div>
       </div>
       <PropertySwitcher all={properties} currentId={current.id} href={(id) => `/proprio/inventaire?logement=${id}`} />
       {total === 0 && archived.length === 0 && (
         <CopyFromProperty what="inventaire" to={current.id} others={properties.filter((p) => p.id !== current.id)} />
       )}
-      <InventoryBoard key={current.id} propertyId={current.id} initialFamilies={families} archived={archived} />
+      <InventoryBoard key={current.id} propertyId={current.id} initialFamilies={families} archived={archived} deepl={deepl} />
     </div>
   );
 }

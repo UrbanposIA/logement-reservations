@@ -12,7 +12,6 @@ export function ownerLinks(unread: number, anomalies = 0): NavLink[] {
     { href: "/proprio/messages", label: "Messages", icon: "messages", badge: unread },
     { href: "/proprio/maison", label: "Infos maison", icon: "info" },
     { href: "/proprio/inventaire", label: "Inventaire", icon: "package" },
-    { href: "/proprio/traductions", label: "Traductions", icon: "languages" },
     { href: "/proprio/logements", label: "Logements", icon: "building" },
     { href: "/proprio/equipe", label: "Équipe", icon: "team" },
     { href: "/proprio/parametres", label: "Paramètres", icon: "settings" },

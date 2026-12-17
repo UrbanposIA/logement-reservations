@@ -1,4 +1,5 @@
 import "server-only";
+import { trValues } from "@/lib/edit-lang";
 import { prisma } from "@/lib/db";
 import { photoUrls } from "@/lib/storage";
 
@@ -25,9 +26,10 @@ export async function loadInventoryBoard(propertyId: number) {
     families: families.map((f) => ({
       id: f.id,
       name: f.name,
+      tr: trValues(f.translations),
       items: items
         .filter((i) => i.active && i.category === f.name)
-        .map((i) => ({ id: i.id, name: i.name, expectedQty: i.expectedQty, photoUrl: i.photoKey ? urls.get(i.photoKey) ?? null : null })),
+        .map((i) => ({ id: i.id, name: i.name, tr: trValues(i.translations), expectedQty: i.expectedQty, photoUrl: i.photoKey ? urls.get(i.photoKey) ?? null : null })),
     })),
     archived: items.filter((i) => !i.active).map((i) => ({ id: i.id, name: i.name, category: i.category })),
   };
