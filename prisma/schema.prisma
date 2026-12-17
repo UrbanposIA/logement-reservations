@@ -39,6 +39,16 @@ model Property {
   // Versions EN/NL dans `translations`.
   emailSubject         String              @default("")
   emailBody            String              @default("")
+  // Messages programmés (vide = texte par défaut, lib/email/kinds.ts) : veille de l'arrivée,
+  // jour du départ, demande d'avis le lendemain du départ. Versions EN/NL dans `translations`.
+  reminderSubject      String              @default("")
+  reminderBody         String              @default("")
+  departureSubject     String              @default("")
+  departureBody        String              @default("")
+  reviewSubject        String              @default("")
+  reviewBody           String              @default("")
+  // Lien où le client laisse son avis (Google, Airbnb…), bouton de l'e-mail d'avis.
+  reviewUrl            String              @default("")
   createdAt            DateTime            @default(now())
   reservations         Reservation[]
   houseInfoSections    HouseInfoSection[]
@@ -97,6 +107,17 @@ model AppSettings {
   emailFrom            String   @default("")
   // Envoi automatique de l'e-mail d'accueil le jour où le lien client s'ouvre (cron /api/cron/emails).
   emailAuto            Boolean  @default(false)
+  // Messages programmés, chacun activable : veille de l'arrivée, jour du départ, avis après le séjour.
+  emailReminder        Boolean  @default(false)
+  emailDeparture       Boolean  @default(false)
+  emailReview          Boolean  @default(false)
+  // Fournisseur d'envoi : "resend" (clé API) ou "smtp" (boîte mail de l'hébergeur, ex. o2switch).
+  emailProvider        String   @default("resend")
+  smtpHost             String   @default("")
+  smtpPort             Int      @default(465)
+  smtpUser             String   @default("")
+  // Mot de passe SMTP, chiffré par lib/secret-box.ts ; jamais renvoyé au navigateur.
+  smtpPass             String?
   updatedAt            DateTime @updatedAt
 }
 
@@ -185,6 +206,9 @@ model Reservation {
   notes          String    @default("")
   accessToken    String    @unique // lien client /s/[token]
   welcomeEmailAt DateTime? // e-mail d'accueil envoyé automatiquement (une seule fois)
+  reminderEmailAt  DateTime? // rappel de la veille de l'arrivée envoyé
+  departureEmailAt DateTime? // message du jour du départ envoyé
+  reviewEmailAt    DateTime? // demande d'avis envoyée
   createdAt      DateTime  @default(now())
   updatedAt      DateTime  @updatedAt
 
