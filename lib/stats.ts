@@ -102,25 +102,28 @@ export async function yearStats(year: number, propertyIds: number[]) {
   };
 }
 
-/** Nuits d'occupation propriétaire par année civile (toutes les années), par logement. */
-export async function ownerNightsByYear(propertyIds: number[]) {
+/** Nuits louées et nuits propriétaire par année civile (toutes les années), au total et par logement. */
+export async function nightsByYear(propertyIds: number[]) {
   const stays = await prisma.reservation.findMany({
-    where: { propertyId: { in: propertyIds }, status: { not: "annulee" }, ownerStay: true },
-    select: { propertyId: true, checkIn: true, checkOut: true },
+    where: { propertyId: { in: propertyIds }, status: { not: "annulee" } },
+    select: { propertyId: true, checkIn: true, checkOut: true, ownerStay: true },
   });
-  const years = new Map<number, { nights: number; stays: number; byProperty: Map<number, number> }>();
+  type N = { rented: number; owner: number };
+  const years = new Map<number, N & { byProperty: Map<number, N> }>();
   for (const r of stays) {
     const y0 = r.checkIn.getUTCFullYear();
     const y1 = new Date(r.checkOut.getTime() - 1).getUTCFullYear();
     for (let y = y0; y <= y1; y++) {
       const n = overlap(r.checkIn.getTime(), r.checkOut.getTime(), Date.UTC(y, 0, 1), Date.UTC(y + 1, 0, 1));
       if (!n) continue;
-      const e = years.get(y) ?? { nights: 0, stays: 0, byProperty: new Map<number, number>() };
-      e.nights += n;
-      e.stays += 1;
-      e.byProperty.set(r.propertyId, (e.byProperty.get(r.propertyId) ?? 0) + n);
+      const e = years.get(y) ?? { rented: 0, owner: 0, byProperty: new Map<number, N>() };
+      const p = e.byProperty.get(r.propertyId) ?? { rented: 0, owner: 0 };
+      const k = r.ownerStay ? "owner" : "rented";
+      e[k] += n;
+      p[k] += n;
+      e.byProperty.set(r.propertyId, p);
       years.set(y, e);
     }
   }
-  return [...years.entries()].sort((a, b) => b[0] - a[0]).map(([year, e]) => ({ year, nights: e.nights, stays: e.stays, byProperty: e.byProperty }));
+  return [...years.entries()].sort((a, b) => b[0] - a[0]).map(([year, e]) => ({ year, ...e }));
 }
