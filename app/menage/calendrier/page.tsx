@@ -1,3 +1,4 @@
+import { tradeOf } from "@/lib/trades";
 import { prisma } from "@/lib/db";
 import { guests } from "@/lib/format";
 import { propertyDot, resolvePropertyFilter } from "@/lib/properties";
@@ -20,6 +21,10 @@ export default async function CleanerCalendarPage({ searchParams }: PageProps<"/
   const names = new Map(all.map((p) => [p.id, p.name]));
   const canExit = (await permissionsFor(user)).includes("sorties");
 
+  const visits = await prisma.externalVisit.findMany({
+    where: { ...(current ? { propertyId: current.id } : {}), date: { gte: grid.gridStart, lt: grid.gridEnd } },
+    orderBy: [{ date: "asc" }, { time: "asc" }],
+  });
   const reservations = await prisma.reservation.findMany({
     where: {
       ...(current ? { propertyId: current.id } : {}),
@@ -47,6 +52,12 @@ export default async function CleanerCalendarPage({ searchParams }: PageProps<"/
           label: `${r.client.lastName} · ${guests(r)}${showAll ? ` · ${names.get(r.propertyId)}` : ""}`,
           short: r.client.lastName,
           dot: showAll ? propertyDot(all, r.propertyId) : undefined,
+        }))}
+        events={visits.map((v) => ({
+          key: `v-${v.id}`,
+          date: v.date,
+          label: `${tradeOf(v.trade).emoji} ${v.company}`,
+          title: `${v.company} · ${tradeOf(v.trade).label}${v.time ? ` · ${v.time}` : ""}${showAll ? ` · ${names.get(v.propertyId)}` : ""}`,
         }))}
         monthHref={(mo) => `/menage/calendrier?mois=${mo}${lg}`}
         todayHref="/menage/calendrier"

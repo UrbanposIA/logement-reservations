@@ -9,6 +9,12 @@ export const CLEANER_PERMISSIONS = [
     href: "/menage",
   },
   {
+    key: "planning",
+    label: "Voir le planning du ménage",
+    help: "Ses interventions après chaque départ (et celles confiées à toute l'équipe), à marquer « faites ».",
+    href: "/menage/planning",
+  },
+  {
     key: "calendrier",
     label: "Voir le calendrier des séjours",
     help: "Lecture seule : dates d'arrivée et de départ, nom de famille et nombre de personnes.",

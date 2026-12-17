@@ -17,6 +17,28 @@ import { OwnerReservationPanel } from "@/components/guest/OwnerReservationPanel"
 
 export const metadata = { title: "Réservation" };
 
+/** Ménage prévu après ce séjour (planning du ménage). */
+async function CleaningBlock({ reservationId, cancelled }: { reservationId: number; cancelled: boolean }) {
+  if (cancelled) return null;
+  const t = await prisma.cleaningTask.findUnique({
+    where: { reservationId },
+    include: { assignee: { select: { name: true, email: true } } },
+  });
+  if (!t) return null;
+  return (
+    <section className="card flex flex-wrap items-center justify-between gap-2 text-sm">
+      <div>
+        <h2 className="font-semibold">Ménage après le départ</h2>
+        <p className="text-stone-600">
+          {formatDayLong(t.date)} · {t.assignee ? `confié à ${t.assignee.name || t.assignee.email}` : "toute l'équipe"} ·{" "}
+          {t.status === "faite" ? "fait ✓" : "à faire"}
+        </p>
+      </div>
+      <Link href="/proprio/menage" className="text-teal-700 hover:underline">Planning du ménage →</Link>
+    </section>
+  );
+}
+
 const ACCESS_TEXT = {
   ouvert: { label: "Lien actif", cls: "bg-teal-50 text-teal-800" },
   pas_encore: { label: "Pas encore ouvert", cls: "bg-sky-50 text-sky-800" },
@@ -144,6 +166,8 @@ export default async function ReservationPage({
           </p>
         )}
       </section>
+
+      <CleaningBlock reservationId={r.id} cancelled={r.status === "annulee"} />
 
       <Suspense fallback={<div className="card text-sm text-stone-500">Chargement des paiements…</div>}>
         {r.ownerStay ? (

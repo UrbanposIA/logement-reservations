@@ -39,6 +39,11 @@ model Property {
   // Versions EN/NL dans `translations`.
   emailSubject         String              @default("")
   emailBody            String              @default("")
+  // Planning du ménage : personne à qui les nouvelles interventions sont confiées (vide = toute l'équipe).
+  cleanerId            Int?
+  cleaner              User?               @relation("PropertyCleaner", fields: [cleanerId], references: [id], onDelete: SetNull)
+  cleaningTasks        CleaningTask[]
+  externalVisits       ExternalVisit[]
   createdAt            DateTime            @default(now())
   reservations         Reservation[]
   houseInfoSections    HouseInfoSection[]
@@ -83,7 +88,7 @@ model InventoryCategory {
 model AppSettings {
   id                   Int      @id @default(1)
   // Ce que les comptes ménage peuvent voir ou faire (voir lib/settings.ts).
-  cleanerPermissions   String[] @default(["sorties"])
+  cleanerPermissions   String[] @default(["sorties", "planning"])
   // Photos d'état des lieux supprimées N mois après le départ (null = gardées).
   photoRetentionMonths Int?
   // Notifications dans l'appli (badges du menu et encadré « À traiter »).
@@ -119,6 +124,11 @@ model User {
   resolvedAnomalies Anomaly[]         @relation("AnomalyResolvedBy")
 
   pushSubscriptions PushSubscription[]
+
+  // Planning du ménage
+  cleaningTasks CleaningTask[] @relation("CleaningAssignee")
+  cleaningDone  CleaningTask[] @relation("CleaningDoneBy")
+  defaultFor    Property[]     @relation("PropertyCleaner")
 }
 
 // Alertes sur le téléphone (notifications push Web) : un abonnement par appareil et par compte.
@@ -198,6 +208,7 @@ model Reservation {
   anomalies           Anomaly[]
   payments            Payment[]
   emailLogs           EmailLog[]
+  cleaningTask        CleaningTask?
 
   @@index([propertyId, checkIn, checkOut])
   @@index([clientId])
@@ -398,4 +409,50 @@ model EmailLog {
   createdAt     DateTime    @default(now())
 
   @@index([reservationId])
+}
+
+// Intervention de ménage : créée automatiquement pour chaque départ (lib/cleaning.ts), une par réservation.
+// Personne assignée vide = toute l'équipe ménage la voit.
+model CleaningTask {
+  id            Int         @id @default(autoincrement())
+  reservationId Int         @unique
+  reservation   Reservation @relation(fields: [reservationId], references: [id], onDelete: Cascade)
+  propertyId    Int
+  property      Property    @relation(fields: [propertyId], references: [id], onDelete: Cascade)
+  date          DateTime // jour de l'intervention (= jour de départ, minuit UTC)
+  assigneeId    Int?
+  assignee      User?       @relation("CleaningAssignee", fields: [assigneeId], references: [id], onDelete: SetNull)
+  status        String      @default("a_faire") // a_faire | faite
+  note          String      @default("") // consigne du propriétaire
+  doneAt        DateTime?
+  doneById      Int?
+  doneBy        User?       @relation("CleaningDoneBy", fields: [doneById], references: [id], onDelete: SetNull)
+  createdAt     DateTime    @default(now())
+  updatedAt     DateTime    @updatedAt
+
+  @@index([date])
+  @@index([assigneeId, date])
+  @@index([propertyId, date])
+}
+
+// Passage d'une société externe (pisciniste, électricien, plombier, jardinier…), planifié par le propriétaire.
+// Les passages réguliers sont créés d'un coup, avec le même seriesId.
+model ExternalVisit {
+  id         Int      @id @default(autoincrement())
+  propertyId Int
+  property   Property @relation(fields: [propertyId], references: [id], onDelete: Cascade)
+  date       DateTime // jour du passage, minuit UTC
+  time       String   @default("") // heure ou créneau, texte libre (ex. 9:00, matin)
+  trade      String   @default("autre") // piscine | electricite | plomberie | jardin | chauffage | autre (lib/external-visits.ts)
+  company    String
+  phone      String   @default("")
+  note       String   @default("")
+  status     String   @default("prevue") // prevue | faite
+  seriesId   String?
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  @@index([propertyId, date])
+  @@index([date])
+  @@index([seriesId])
 }
