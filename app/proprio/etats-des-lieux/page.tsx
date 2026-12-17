@@ -8,17 +8,24 @@ import { isFuture } from "@/lib/guest/format";
 import { entryBadge, exitBadge } from "@/lib/edl";
 import { countOpenAnomalies } from "@/lib/guest/anomalies";
 import { EdlTabs, StatusBadge } from "@/components/edl/ui";
+import { resolvePropertyFilter } from "@/lib/properties";
+import PropertySwitcher from "@/app/proprio/PropertySwitcher";
 
 export const metadata = { title: "États des lieux" };
 
 // Liste par réservation : statut de l'entrée (client) et de la sortie (ménage, clôturée par le propriétaire).
 export default async function InspectionsPage({ searchParams }: PageProps<"/proprio/etats-des-lieux">) {
   await requireOwner();
-  const past = (await searchParams).vue === "passes";
+  const sp = await searchParams;
+  const past = sp.vue === "passes";
   const today = todayUTC();
-  const [list, counts, propertyCount, openAnomalies] = await Promise.all([
+  const { all, current, multi } = await resolvePropertyFilter(sp.logement);
+  const lgq = multi && current ? `logement=${current.id}` : "";
+  const base = `/proprio/etats-des-lieux${past ? "?vue=passes&" : "?"}`;
+  const [list, counts, openAnomalies] = await Promise.all([
     prisma.reservation.findMany({
       where: {
+        ...(current ? { propertyId: current.id } : {}),
         status: { not: "annulee" },
         ...(past
           ? { checkOut: { lt: addDays(today, -7) } }
@@ -35,11 +42,9 @@ export default async function InspectionsPage({ searchParams }: PageProps<"/prop
       take: 100,
     }),
     prisma.inventoryItem.groupBy({ by: ["propertyId"], where: { active: true }, _count: true }),
-    prisma.property.count(),
-    countOpenAnomalies(),
+    countOpenAnomalies(current?.id),
   ]);
   const itemCount = new Map(counts.map((c) => [c.propertyId, c._count]));
-  const multi = propertyCount > 1;
   // Les sorties validées par le ménage à relire passent en premier.
   const toClose = list.filter((r) => r.exitSubmission && !r.exitSubmission.closedAt);
 
@@ -52,7 +57,8 @@ export default async function InspectionsPage({ searchParams }: PageProps<"/prop
           ménage, puis vous la relisez et la clôturez.
         </p>
       </div>
-      <EdlTabs active={past ? "passes" : "suivi"} openAnomalies={openAnomalies} />
+      <EdlTabs active={past ? "passes" : "suivi"} openAnomalies={openAnomalies} query={lgq} />
+      <PropertySwitcher all={all} currentId={current?.id} href={(id) => `${base}logement=${id}`} allHref={base.slice(0, -1)} />
 
       {!past && toClose.length > 0 && (
         <p className="rounded-xl bg-violet-50 px-4 py-3 text-sm text-violet-900 ring-1 ring-violet-200">
@@ -80,7 +86,7 @@ export default async function InspectionsPage({ searchParams }: PageProps<"/prop
                       )}
                     </div>
                     <div className="text-sm text-stone-500">
-                      {multi && <>{r.property.name} · </>}
+                      {multi && !current && <>{r.property.name} · </>}
                       {formatDayShort(r.checkIn)} → {formatDayShort(r.checkOut)}
                     </div>
                   </div>

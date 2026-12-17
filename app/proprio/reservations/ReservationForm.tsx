@@ -6,17 +6,17 @@ import { saveReservation, type FormState } from "../actions";
 import ClientFields from "../ClientFields";
 
 type ClientOption = { id: number; label: string };
+type PropertyOption = { id: number; label: string; deposit: string };
 
+// Le choix du logement n'apparaît que s'il y en a plusieurs.
 export default function ReservationForm({
   clients,
   properties,
   initial,
-  depositHint = "",
 }: {
   clients: ClientOption[];
-  properties: ClientOption[];
+  properties: PropertyOption[];
   initial: Record<string, string>;
-  depositHint?: string;
 }) {
   const [state, action, pending] = useActionState<FormState, FormData>(saveReservation, {});
   const v = state.values ?? initial;
@@ -24,6 +24,9 @@ export default function ReservationForm({
     (v.clientMode as "existant" | "nouveau") ?? (clients.length === 0 ? "nouveau" : "existant"),
   );
   const [checkIn, setCheckIn] = useState(v.checkIn ?? "");
+  const [propertyId, setPropertyId] = useState(v.propertyId ?? String(properties[0]?.id ?? ""));
+  // Caution par défaut : celle du logement choisi (Paramètres).
+  const depositHint = properties.find((p) => String(p.id) === propertyId)?.deposit ?? "";
 
   return (
     <form key={state.n ?? 0} action={action} className="space-y-6">
@@ -69,7 +72,7 @@ export default function ReservationForm({
           {properties.length > 1 ? (
             <div className="sm:col-span-2">
               <label className="label" htmlFor="propertyId">Logement *</label>
-              <select id="propertyId" name="propertyId" defaultValue={v.propertyId ?? String(properties[0].id)} className="input" required>
+              <select id="propertyId" name="propertyId" value={propertyId} onChange={(e) => setPropertyId(e.target.value)} className="input" required>
                 {properties.map((p) => <option key={p.id} value={p.id}>{p.label}</option>)}
               </select>
             </div>

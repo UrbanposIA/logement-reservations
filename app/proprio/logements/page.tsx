@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { prisma } from "@/lib/db";
 import { requireOwner } from "@/lib/auth";
 import { getPropertyGallery, repairHeicGallery } from "@/lib/guest/data";
@@ -13,7 +14,7 @@ export default async function PropertiesPage() {
   await requireOwner();
   const properties = await prisma.property.findMany({
     orderBy: { id: "asc" },
-    include: { _count: { select: { reservations: true } } },
+    include: { _count: { select: { reservations: true, houseInfoSections: true, inventoryItems: { where: { active: true } } } } },
   });
   for (const p of properties) await repairHeicGallery(p.id);
   const galleries = await Promise.all(properties.map((p) => getPropertyGallery(p.id)));
@@ -36,6 +37,15 @@ export default async function PropertiesPage() {
             </div>
             <PropertyForm initial={{ id: p.id, name: p.name, address: p.address }} />
           </div>
+          <div className="flex flex-wrap gap-2 text-sm">
+            <Link href={`/proprio/maison?logement=${p.id}`} className="btn-secondary px-3 py-1.5">
+              Infos maison ({p._count.houseInfoSections} section{p._count.houseInfoSections > 1 ? "s" : ""})
+            </Link>
+            <Link href={`/proprio/inventaire?logement=${p.id}`} className="btn-secondary px-3 py-1.5">
+              Inventaire ({p._count.inventoryItems} élément{p._count.inventoryItems > 1 ? "s" : ""})
+            </Link>
+            <Link href={`/proprio?logement=${p.id}`} className="btn-secondary px-3 py-1.5">Calendrier</Link>
+          </div>
           <div className="border-t border-stone-100 pt-4">
             <PropertyPhotos propertyId={p.id} initial={galleries[i]} />
           </div>
@@ -46,6 +56,11 @@ export default async function PropertiesPage() {
       ))}
       <section className="card space-y-3">
         <h2 className="font-semibold">Ajouter un logement</h2>
+        <p className="text-sm text-stone-600">
+          Dès qu&apos;il y a deux logements, un choix de logement apparaît sur le calendrier, les réservations, les états des
+          lieux, les infos maison et l&apos;inventaire. Les infos maison et l&apos;inventaire d&apos;un nouveau logement peuvent
+          être copiés depuis un logement existant.
+        </p>
         <PropertyForm />
       </section>
     </div>

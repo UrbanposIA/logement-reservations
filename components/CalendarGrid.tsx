@@ -30,11 +30,22 @@ export function monthGrid(mois?: string) {
   };
 }
 
-export type CalendarStay = { id: number; checkIn: Date; checkOut: Date; status: string; label: string; short: string };
+export type CalendarStay = {
+  id: number;
+  checkIn: Date;
+  checkOut: Date;
+  status: string;
+  label: string;
+  short: string;
+  /** Vue « tous les logements » : pastille de couleur du logement. */
+  dot?: string;
+};
 
 /**
  * Grille d'un mois avec les séjours. Partagée par le calendrier du propriétaire et celui du ménage.
  * stayHref / addHref à null : pas de lien (lecture seule).
+ * capacity : nombre de logements affichés (un jour reste « libre » tant qu'un logement l'est).
+ * legend : logements et leur couleur, pour la vue « tous les logements ».
  */
 export function CalendarGrid({
   grid,
@@ -43,6 +54,8 @@ export function CalendarGrid({
   todayHref,
   stayHref,
   addHref,
+  capacity = 1,
+  legend,
 }: {
   grid: ReturnType<typeof monthGrid>;
   stays: CalendarStay[];
@@ -50,6 +63,8 @@ export function CalendarGrid({
   todayHref: string;
   stayHref: ((id: number) => string) | null;
   addHref: ((day: string) => string) | null;
+  capacity?: number;
+  legend?: { name: string; dot: string }[];
 }) {
   const { days, today, month, monthStart } = grid;
   const Stay = ({ id, className, title, children }: { id: number; className: string; title: string; children: React.ReactNode }) =>
@@ -82,7 +97,7 @@ export function CalendarGrid({
             const isToday = ds === toDayString(today);
             const staying = stays.filter((r) => r.checkIn <= day && day < r.checkOut);
             const leaving = stays.filter((r) => toDayString(r.checkOut) === ds);
-            const free = staying.length === 0;
+            const free = staying.length < capacity;
             return (
               <div
                 key={ds}
@@ -107,7 +122,8 @@ export function CalendarGrid({
                 <div className="mt-1 space-y-1">
                   {leaving.map((r) => (
                     <Stay key={`out-${r.id}`} id={r.id} className="block truncate rounded px-1.5 text-[11px] text-stone-500" title={`Départ de ${r.label}`}>
-                      ↗ {r.short}
+                      ↗ {r.dot && <span className={`mr-0.5 inline-block h-1.5 w-1.5 rounded-full align-middle ${r.dot}`} aria-hidden />}
+                      {r.short}
                     </Stay>
                   ))}
                   {staying.map((r) => {
@@ -119,6 +135,7 @@ export function CalendarGrid({
                         className={`block truncate rounded px-1.5 py-0.5 text-[11px] font-medium ${STATUS_STYLE[r.status]}`}
                         title={`${r.label} · ${formatDayShort(r.checkIn)} → ${formatDayShort(r.checkOut)}`}
                       >
+                        {r.dot && <span className={`mr-1 inline-block h-2 w-2 rounded-full align-middle ring-1 ring-white ${r.dot}`} aria-hidden />}
                         {first ? r.label : " "}
                       </Stay>
                     );
@@ -133,6 +150,11 @@ export function CalendarGrid({
         <span className="flex items-center gap-1"><span className="h-3 w-3 rounded bg-teal-600" /> Confirmée</span>
         <span className="flex items-center gap-1"><span className="h-3 w-3 rounded bg-amber-300" /> Option</span>
         <span>↗ jour de départ</span>
+        {legend?.map((l) => (
+          <span key={l.name} className="flex items-center gap-1">
+            <span className={`h-2.5 w-2.5 rounded-full ${l.dot}`} /> {l.name}
+          </span>
+        ))}
       </div>
     </section>
   );
