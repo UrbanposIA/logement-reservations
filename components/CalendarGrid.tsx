@@ -42,6 +42,9 @@ export type CalendarStay = {
   dot?: string;
 };
 
+/** Passage ponctuel affiché dans la case du jour (sociétés externes : pisciniste, plombier…). */
+export type CalendarEvent = { key: string; date: Date; label: string; title: string; href?: string };
+
 /**
  * Grille d'un mois avec les séjours. Partagée par le calendrier du propriétaire et celui du ménage.
  * stayHref / addHref à null : pas de lien (lecture seule).
@@ -57,6 +60,7 @@ export function CalendarGrid({
   addHref,
   capacity = 1,
   legend,
+  events = [],
 }: {
   grid: ReturnType<typeof monthGrid>;
   stays: CalendarStay[];
@@ -66,6 +70,7 @@ export function CalendarGrid({
   addHref: ((day: string) => string) | null;
   capacity?: number;
   legend?: { name: string; dot: string }[];
+  events?: CalendarEvent[];
 }) {
   const { days, today, month, monthStart } = grid;
   const Stay = ({ id, className, title, children }: { id: number; className: string; title: string; children: React.ReactNode }) =>
@@ -141,6 +146,19 @@ export function CalendarGrid({
                       </Stay>
                     );
                   })}
+                  {events
+                    .filter((e) => toDayString(e.date) === ds)
+                    .map((e) =>
+                      e.href ? (
+                        <Link key={e.key} href={e.href} title={e.title} className="block truncate rounded bg-stone-100 px-1.5 text-[11px] text-stone-700 hover:underline">
+                          {e.label}
+                        </Link>
+                      ) : (
+                        <span key={e.key} title={e.title} className="block truncate rounded bg-stone-100 px-1.5 text-[11px] text-stone-700">
+                          {e.label}
+                        </span>
+                      ),
+                    )}
                 </div>
               </div>
             );
@@ -152,6 +170,9 @@ export function CalendarGrid({
         <span className="flex items-center gap-1"><span className="h-3 w-3 rounded bg-amber-300" /> Option</span>
         <span className="flex items-center gap-1"><span className="h-3 w-3 rounded bg-violet-500" /> Propriétaire</span>
         <span>↗ jour de départ</span>
+        {events.length > 0 && (
+          <span className="flex items-center gap-1"><span className="h-3 w-3 rounded bg-stone-200" /> Société externe</span>
+        )}
         {legend?.map((l) => (
           <span key={l.name} className="flex items-center gap-1">
             <span className={`h-2.5 w-2.5 rounded-full ${l.dot}`} /> {l.name}

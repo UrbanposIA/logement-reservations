@@ -1,3 +1,4 @@
+import { tradeOf } from "@/lib/trades";
 import Link from "next/link";
 import { prisma } from "@/lib/db";
 import { requireOwner } from "@/lib/auth";
@@ -30,7 +31,7 @@ export default async function CalendarPage({ searchParams }: { searchParams: Pro
   const grid = monthGrid(mois);
   const { today, monthStart, gridStart, gridEnd } = grid;
 
-  const [alerts, reservations, upcoming] = await Promise.all([
+  const [alerts, reservations, upcoming, visits] = await Promise.all([
     getOwnerAlerts(),
     prisma.reservation.findMany({
       where: { ...where, status: { not: "annulee" }, checkIn: { lt: gridEnd }, checkOut: { gt: gridStart } },
@@ -42,6 +43,10 @@ export default async function CalendarPage({ searchParams }: { searchParams: Pro
       include: { client: true },
       orderBy: { checkIn: "asc" },
       take: 6,
+    }),
+    prisma.externalVisit.findMany({
+      where: { ...where, date: { gte: gridStart, lt: gridEnd } },
+      orderBy: [{ date: "asc" }, { time: "asc" }],
     }),
   ]);
 
@@ -65,6 +70,13 @@ export default async function CalendarPage({ searchParams }: { searchParams: Pro
         }))}
         capacity={showAll ? all.length : 1}
         legend={showAll ? all.map((p) => ({ name: p.name, dot: propertyDot(all, p.id) })) : undefined}
+        events={visits.map((v) => ({
+          key: `v-${v.id}`,
+          date: v.date,
+          label: `${tradeOf(v.trade).emoji} ${v.company}`,
+          title: `${v.company} · ${tradeOf(v.trade).label}${v.time ? ` · ${v.time}` : ""}${showAll ? ` · ${names.get(v.propertyId)}` : ""}`,
+          href: `/proprio/menage?vue=externes${lg}`,
+        }))}
         monthHref={(mo) => `/proprio?mois=${mo}${lg}`}
         todayHref="/proprio"
         stayHref={(id) => `/proprio/reservations/${id}`}

@@ -9,6 +9,7 @@ export function ownerLinks(unread: number, anomalies = 0): NavLink[] {
     { href: "/proprio/clients", label: "Clients", icon: "users" },
     { href: "/proprio/statistiques", label: "Statistiques", icon: "chart" },
     { href: "/proprio/etats-des-lieux", label: "États des lieux", icon: "clipboard", also: ["/menage"], badge: anomalies },
+    { href: "/proprio/menage", label: "Ménage", icon: "broom" },
     { href: "/proprio/messages", label: "Messages", icon: "messages", badge: unread },
     { href: "/proprio/maison", label: "Infos maison", icon: "info" },
     { href: "/proprio/inventaire", label: "Inventaire", icon: "package" },
@@ -22,6 +23,7 @@ export function ownerLinks(unread: number, anomalies = 0): NavLink[] {
 export function cleanerLinks(perms: CleanerPermission[]): NavLink[] {
   const all: [CleanerPermission, NavLink][] = [
     ["sorties", { href: "/menage", label: "États des lieux de sortie", icon: "clipboard", exact: true, also: ["/menage/sorties"] }],
+    ["planning", { href: "/menage/planning", label: "Planning ménage", icon: "broom" }],
     ["calendrier", { href: "/menage/calendrier", label: "Calendrier", icon: "calendar" }],
     ["maison", { href: "/menage/maison", label: "Infos maison", icon: "info" }],
     ["inventaire", { href: "/menage/inventaire", label: "Inventaire", icon: "package" }],
