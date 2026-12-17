@@ -3,7 +3,7 @@ import { prisma } from "@/lib/db";
 import { requireOwner } from "@/lib/auth";
 import { formatDayShort, nights, todayUTC } from "@/lib/dates";
 import { euros, moneySummary } from "@/lib/money";
-import { clientName, guests, STATUS_BADGE, STATUS_LABEL } from "@/lib/format";
+import { clientName, guests, shownStatus, STATUS_BADGE, STATUS_LABEL } from "@/lib/format";
 import { resolvePropertyFilter } from "@/lib/properties";
 import PropertySwitcher from "../PropertySwitcher";
 
@@ -57,7 +57,7 @@ export default async function ReservationsPage({ searchParams }: { searchParams:
                   <td className="whitespace-nowrap px-4 py-2.5">{formatDayShort(r.checkIn)} → {formatDayShort(r.checkOut)} <span className="text-stone-400">({nights(r.checkIn, r.checkOut)} n.)</span></td>
                   <td className="px-4 py-2.5 text-stone-600">{guests(r)}</td>
                   <td className="whitespace-nowrap px-4 py-2.5"><PayBadge r={r} /></td>
-                  <td className="px-4 py-2.5"><span className={`rounded-full px-2 py-0.5 text-xs ring-1 ${STATUS_BADGE[r.status]}`}>{STATUS_LABEL[r.status]}</span></td>
+                  <td className="px-4 py-2.5"><span className={`rounded-full px-2 py-0.5 text-xs ring-1 ${STATUS_BADGE[shownStatus(r)]}`}>{STATUS_LABEL[shownStatus(r)]}</span></td>
                 </tr>
               ))}
             </tbody>
@@ -68,8 +68,9 @@ export default async function ReservationsPage({ searchParams }: { searchParams:
   );
 }
 
-function PayBadge({ r }: { r: Parameters<typeof moneySummary>[0] & { status: string; payments: { kind: string; amountCents: number }[]; property: { depositAmount: string } } }) {
+function PayBadge({ r }: { r: Parameters<typeof moneySummary>[0] & { status: string; ownerStay: boolean; payments: { kind: string; amountCents: number }[]; property: { depositAmount: string } } }) {
   if (r.status === "annulee") return null;
+  if (r.ownerStay) return <span className="text-xs text-violet-700">Propriétaire</span>;
   const m = moneySummary(r, r.payments, r.property.depositAmount);
   if (m.due == null) return <span className="text-xs text-stone-400">montant à indiquer</span>;
   const deposit = m.depositState === "recue" ? <span className="ml-1 text-xs text-amber-700">· caution en dépôt</span> : null;

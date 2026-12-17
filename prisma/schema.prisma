@@ -162,6 +162,7 @@ model Reservation {
   adults        Int       @default(1)
   children      Int       @default(0)
   status        String    @default("confirmee") // confirmee | option | annulee
+  ownerStay     Boolean   @default(false) // occupation propriétaire : total 0, hors statistiques de location
   price         String    @default("") // détail du prix en texte libre (ancien champ « Prix convenu »)
   totalCents    Int? // montant total du séjour, en centimes (statistiques, reste dû)
   depositCents  Int? // caution demandée ; null = montant de Paramètres

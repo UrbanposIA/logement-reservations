@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { addDays, formatDayShort, formatMonth, parseDay, toDayString, todayUTC } from "@/lib/dates";
-import { STATUS_STYLE } from "@/lib/format";
+import { shownStatus, STATUS_STYLE } from "@/lib/format";
 import { MonthArrow, SwipeMonths } from "@/app/proprio/MonthNav";
 
 const WEEKDAYS = ["Lun", "Mar", "Mer", "Jeu", "Ven", "Sam", "Dim"];
@@ -35,6 +35,7 @@ export type CalendarStay = {
   checkIn: Date;
   checkOut: Date;
   status: string;
+  ownerStay?: boolean;
   label: string;
   short: string;
   /** Vue « tous les logements » : pastille de couleur du logement. */
@@ -132,7 +133,7 @@ export function CalendarGrid({
                       <Stay
                         key={r.id}
                         id={r.id}
-                        className={`block truncate rounded px-1.5 py-0.5 text-[11px] font-medium ${STATUS_STYLE[r.status]}`}
+                        className={`block truncate rounded px-1.5 py-0.5 text-[11px] font-medium ${STATUS_STYLE[shownStatus(r)]}`}
                         title={`${r.label} · ${formatDayShort(r.checkIn)} → ${formatDayShort(r.checkOut)}`}
                       >
                         {r.dot && <span className={`mr-1 inline-block h-2 w-2 rounded-full align-middle ring-1 ring-white ${r.dot}`} aria-hidden />}
@@ -149,6 +150,7 @@ export function CalendarGrid({
       <div className="flex flex-wrap gap-4 px-4 py-3 text-xs text-stone-500">
         <span className="flex items-center gap-1"><span className="h-3 w-3 rounded bg-teal-600" /> Confirmée</span>
         <span className="flex items-center gap-1"><span className="h-3 w-3 rounded bg-amber-300" /> Option</span>
+        <span className="flex items-center gap-1"><span className="h-3 w-3 rounded bg-violet-500" /> Propriétaire</span>
         <span>↗ jour de départ</span>
         {legend?.map((l) => (
           <span key={l.name} className="flex items-center gap-1">

@@ -3,7 +3,7 @@ import { notFound } from "next/navigation";
 import { prisma } from "@/lib/db";
 import { requireOwner } from "@/lib/auth";
 import { formatDayShort, nights } from "@/lib/dates";
-import { clientName, guests, STATUS_BADGE, STATUS_LABEL } from "@/lib/format";
+import { clientName, guests, shownStatus, STATUS_BADGE, STATUS_LABEL } from "@/lib/format";
 import { deleteClient } from "../../actions";
 import ConfirmButton from "../../ConfirmButton";
 
@@ -55,7 +55,7 @@ export default async function ClientPage({ params, searchParams }: { params: Pro
                 <Link href={`/proprio/reservations/${r.id}`} className="text-teal-800 hover:underline">
                   {formatDayShort(r.checkIn)} → {formatDayShort(r.checkOut)} · {nights(r.checkIn, r.checkOut)} nuits · {guests(r)}
                 </Link>
-                <span className={`rounded-full px-2 py-0.5 text-xs ring-1 ${STATUS_BADGE[r.status]}`}>{STATUS_LABEL[r.status]}</span>
+                <span className={`rounded-full px-2 py-0.5 text-xs ring-1 ${STATUS_BADGE[shownStatus(r)]}`}>{STATUS_LABEL[shownStatus(r)]}</span>
               </li>
             ))}
           </ul>
