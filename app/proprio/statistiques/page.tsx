@@ -3,7 +3,8 @@ import { requireOwner } from "@/lib/auth";
 import { listProperties } from "@/lib/properties";
 import { todayUTC } from "@/lib/dates";
 import { euros } from "@/lib/money";
-import { yearStats } from "@/lib/stats";
+import { ownerNightsByYear, yearStats } from "@/lib/stats";
+import { formatDayShort } from "@/lib/dates";
 
 export const metadata = { title: "Statistiques" };
 
@@ -19,7 +20,8 @@ export default async function StatsPage({ searchParams }: PageProps<"/proprio/st
   const all = await listProperties();
   const chosen = all.find((p) => String(p.id) === sp.logement);
   const ids = chosen ? [chosen.id] : all.map((p) => p.id);
-  const s = await yearStats(year, ids);
+  const [s, ownerYears] = await Promise.all([yearStats(year, ids), ownerNightsByYear(ids)]);
+  const hasOwner = s.total.ownerNights > 0;
   const href = (q: { annee?: number; logement?: number | null }) => {
     const a = q.annee ?? year;
     const l = q.logement === undefined ? chosen?.id : q.logement;
@@ -87,6 +89,7 @@ export default async function StatsPage({ searchParams }: PageProps<"/proprio/st
               <th className="px-2 py-2 text-right font-medium">Nuits</th>
               <th className="px-2 py-2 font-medium">Occupation</th>
               <th className="px-2 py-2 text-right font-medium">Revenus</th>
+              {hasOwner && <th className="px-2 py-2 text-right font-medium text-violet-700">Proprio</th>}
               <th className="px-4 py-2 text-right font-medium">Encaissé</th>
             </tr>
           </thead>
@@ -115,6 +118,7 @@ export default async function StatsPage({ searchParams }: PageProps<"/proprio/st
                       "–"
                     )}
                   </td>
+                  {hasOwner && <td className="px-2 py-2 text-right tabular-nums text-violet-700">{m.ownerNights || "–"}</td>}
                   <td className="px-4 py-2 text-right tabular-nums text-stone-600">{m.cashCents ? euros(m.cashCents, true) : "–"}</td>
                 </tr>
               );
@@ -126,10 +130,60 @@ export default async function StatsPage({ searchParams }: PageProps<"/proprio/st
               <td className="px-2 py-2 text-right tabular-nums">{s.total.nights}</td>
               <td className="px-2 py-2 tabular-nums">{pct(s.total.nights, s.total.days)} %</td>
               <td className="px-2 py-2 text-right tabular-nums">{euros(s.total.revenueCents, true)}</td>
+              {hasOwner && <td className="px-2 py-2 text-right tabular-nums text-violet-700">{s.total.ownerNights}</td>}
               <td className="px-4 py-2 text-right tabular-nums">{euros(s.total.cashCents, true)}</td>
             </tr>
           </tfoot>
         </table>
+      </section>
+
+      <section className="card space-y-3 text-sm">
+        <div className="flex flex-wrap items-baseline justify-between gap-2">
+          <h2 className="font-semibold">
+            <span className="mr-2 inline-block h-3 w-3 rounded bg-violet-500 align-middle" aria-hidden />
+            Occupation propriétaire
+          </h2>
+          <span className="text-stone-600">
+            {year} : <strong className="text-lg tabular-nums text-violet-800">{s.total.ownerNights}</strong> nuit{s.total.ownerNights > 1 ? "s" : ""}
+            {s.ownerStays.length > 0 && ` · ${s.ownerStays.length} séjour${s.ownerStays.length > 1 ? "s" : ""}`}
+          </span>
+        </div>
+        {s.ownerStays.length > 0 ? (
+          <ul className="flex flex-wrap gap-2">
+            {s.ownerStays.map((r) => (
+              <li key={r.id}>
+                <Link href={`/proprio/reservations/${r.id}`} className="inline-block rounded-md bg-violet-50 px-2 py-1 text-violet-900 hover:bg-violet-100">
+                  {formatDayShort(r.checkIn)} → {formatDayShort(r.checkOut)}
+                  {!chosen && all.length > 1 && <span className="text-violet-600"> · {all.find((p) => p.id === r.propertyId)?.name}</span>}
+                </Link>
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <p className="text-stone-500">Aucune occupation propriétaire en {year}. Activez « Occupation propriétaire » dans une réservation pour la compter ici.</p>
+        )}
+        {ownerYears.length > 0 && (
+          <table className="w-full max-w-md text-sm">
+            <thead className="text-left text-xs uppercase tracking-wide text-stone-500">
+              <tr>
+                <th className="py-1 font-medium">Année</th>
+                <th className="py-1 text-right font-medium">Nuits</th>
+                {!chosen && all.length > 1 && all.map((p) => <th key={p.id} className="py-1 text-right font-medium">{p.name}</th>)}
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-stone-100">
+              {ownerYears.map((o) => (
+                <tr key={o.year} className={o.year === year ? "font-semibold" : ""}>
+                  <td className="py-1">
+                    <Link href={href({ annee: o.year })} className="hover:underline">{o.year}</Link>
+                  </td>
+                  <td className="py-1 text-right tabular-nums text-violet-800">{o.nights}</td>
+                  {!chosen && all.length > 1 && all.map((p) => <td key={p.id} className="py-1 text-right tabular-nums text-stone-600">{o.byProperty.get(p.id) || "–"}</td>)}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        )}
       </section>
 
       {!chosen && all.length > 1 && (
@@ -139,7 +193,10 @@ export default async function StatsPage({ searchParams }: PageProps<"/proprio/st
             {s.byProperty.map(({ id, total }) => (
               <li key={id} className="flex flex-wrap items-center gap-x-4 py-2">
                 <Link href={href({ logement: id })} className="font-medium text-teal-700 hover:underline">{all.find((p) => p.id === id)?.name}</Link>
-                <span className="text-stone-600">{total.nights} nuits · {pct(total.nights, total.days)} %</span>
+                <span className="text-stone-600">
+                  {total.nights} nuits · {pct(total.nights, total.days)} %
+                  {total.ownerNights > 0 && <span className="text-violet-700"> · {total.ownerNights} nuits proprio</span>}
+                </span>
                 <span className="ml-auto tabular-nums">{euros(total.revenueCents, true)}</span>
               </li>
             ))}
@@ -148,7 +205,7 @@ export default async function StatsPage({ searchParams }: PageProps<"/proprio/st
       )}
 
       <p className="text-xs text-stone-500">
-        Réservations annulées exclues. Revenus : montant total de chaque séjour réparti selon ses nuits dans le mois. Encaissé : acomptes et
+        Réservations annulées exclues. Les séjours « Occupation propriétaire » ne comptent ni dans les nuits, ni dans le taux d&apos;occupation, ni dans les revenus. Revenus : montant total de chaque séjour réparti selon ses nuits dans le mois. Encaissé : acomptes et
         soldes à la date du paiement, moins les remboursements (la caution n&apos;est pas comptée).
       </p>
     </div>

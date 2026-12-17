@@ -5,7 +5,7 @@ import { prisma } from "@/lib/db";
 import { requireOwner } from "@/lib/auth";
 import { accessState, accessWindow } from "@/lib/access";
 import { addDays, formatDateTime, formatDayLong, nights } from "@/lib/dates";
-import { clientName, guests, STATUS_BADGE, STATUS_LABEL } from "@/lib/format";
+import { clientName, guests, shownStatus, STATUS_BADGE, STATUS_LABEL } from "@/lib/format";
 import { baseUrl } from "@/lib/url";
 import { deleteReservation, regenerateAccessToken } from "../../actions";
 import CopyButton from "../../CopyButton";
@@ -53,7 +53,7 @@ export default async function ReservationPage({
             {formatDayLong(r.checkIn)} → {formatDayLong(r.checkOut)} · {n} nuit{n > 1 ? "s" : ""}
           </p>
         </div>
-        <span className={`rounded-full px-3 py-1 text-sm ring-1 ${STATUS_BADGE[r.status]}`}>{STATUS_LABEL[r.status]}</span>
+        <span className={`rounded-full px-3 py-1 text-sm ring-1 ${STATUS_BADGE[shownStatus(r)]}`}>{STATUS_LABEL[shownStatus(r)]}</span>
       </div>
 
       <section className="card space-y-3">
@@ -141,7 +141,15 @@ export default async function ReservationPage({
       </section>
 
       <Suspense fallback={<div className="card text-sm text-stone-500">Chargement des paiements…</div>}>
-        <PaymentsPanel r={r} error={paiement === "erreur"} />
+        {r.ownerStay ? (
+          <section className="card text-sm text-stone-600">
+            <h2 className="mb-1 font-semibold text-stone-900">Paiements et caution</h2>
+            Occupation propriétaire : rien à encaisser, pas de caution. Ce séjour est compté à part dans les{" "}
+            <Link href="/proprio/statistiques" className="text-teal-700 hover:underline">statistiques</Link>.
+          </section>
+        ) : (
+          <PaymentsPanel r={r} error={paiement === "erreur"} />
+        )}
       </Suspense>
 
       <Suspense fallback={<div className="card text-sm text-stone-500">Chargement de l&apos;état des lieux et des messages…</div>}>

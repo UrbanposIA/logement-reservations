@@ -121,6 +121,7 @@ export default async function CalendarPage({ searchParams }: { searchParams: Pro
                       <span className="truncate text-sm font-medium">{clientName(r.client)}</span>
                       {now && <span className="rounded-full bg-teal-50 px-2 text-[11px] text-teal-800">en cours</span>}
                       {r.status === "option" && <span className="rounded-full bg-amber-50 px-2 text-[11px] text-amber-800">option</span>}
+                      {r.ownerStay && <span className="rounded-full bg-violet-50 px-2 text-[11px] text-violet-800">propriétaire</span>}
                     </div>
                     <div className="text-xs text-stone-500">
                       {showAll && (

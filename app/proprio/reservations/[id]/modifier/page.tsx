@@ -25,6 +25,7 @@ export default async function EditReservationPage({ params }: { params: Promise<
     adults: String(r.adults),
     children: String(r.children),
     status: r.status,
+    ownerStay: r.ownerStay ? "1" : "",
     price: r.price,
     total: centsToInput(r.totalCents),
     deposit: centsToInput(r.depositCents),

@@ -24,6 +24,7 @@ export default function ReservationForm({
     (v.clientMode as "existant" | "nouveau") ?? (clients.length === 0 ? "nouveau" : "existant"),
   );
   const [checkIn, setCheckIn] = useState(v.checkIn ?? "");
+  const [owner, setOwner] = useState(v.ownerStay === "1");
   const [propertyId, setPropertyId] = useState(v.propertyId ?? String(properties[0]?.id ?? ""));
   // Caution par défaut : celle du logement choisi (Paramètres).
   const depositHint = properties.find((p) => String(p.id) === propertyId)?.deposit ?? "";
@@ -67,7 +68,25 @@ export default function ReservationForm({
       </section>
 
       <section className="card space-y-4">
-        <h2 className="font-semibold">Séjour</h2>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h2 className="font-semibold">Séjour</h2>
+          <button
+            type="button"
+            role="switch"
+            aria-checked={owner}
+            onClick={() => setOwner(!owner)}
+            className={`inline-flex items-center gap-2 rounded-lg px-3 py-1.5 text-sm font-medium ring-1 transition ${owner ? "bg-violet-600 text-white ring-violet-600" : "bg-white text-stone-700 ring-stone-300 hover:ring-violet-400"}`}
+          >
+            <span className={`h-3 w-3 rounded-full ${owner ? "bg-white" : "bg-violet-500"}`} aria-hidden />
+            Occupation propriétaire
+          </button>
+        </div>
+        {owner && (
+          <p className="rounded-lg bg-violet-50 px-3 py-2 text-sm text-violet-900">
+            Séjour du propriétaire ou de ses proches : total à 0 €, pas de caution, compté à part dans les statistiques (hors revenus et taux d&apos;occupation).
+          </p>
+        )}
+        <input type="hidden" name="ownerStay" value={owner ? "1" : ""} />
         <div className="grid gap-4 sm:grid-cols-2">
           {properties.length > 1 ? (
             <div className="sm:col-span-2">
@@ -103,6 +122,8 @@ export default function ReservationForm({
               <option value="annulee">Annulée</option>
             </select>
           </div>
+          {!owner && (
+            <>
           <div>
             <label className="label" htmlFor="total">Montant total du séjour (€)</label>
             <input id="total" name="total" inputMode="decimal" defaultValue={v.total} placeholder="ex. 1250" className="input" />
@@ -116,6 +137,8 @@ export default function ReservationForm({
             <label className="label" htmlFor="price">Détail du prix (facultatif)</label>
             <input id="price" name="price" maxLength={200} defaultValue={v.price} placeholder="ex. 2350 € + 15 € wifi, ménage inclus" className="input" />
           </div>
+            </>
+          )}
           <div className="sm:col-span-2">
             <label className="label" htmlFor="accessCode">Code d&apos;accès propre à ce séjour (facultatif)</label>
             <input id="accessCode" name="accessCode" maxLength={500} defaultValue={v.accessCode} placeholder="Vide : code du logement (Paramètres)" className="input" />
