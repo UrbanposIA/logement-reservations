@@ -42,17 +42,21 @@ model Property {
   inventoryFamilies    InventoryCategory[]
   photos               PropertyPhoto[]
   anomalies            Anomaly[]
+  // Versions anglaise et néerlandaise des textes montrés au client (lib/content-i18n.ts).
+  translations         Json                @default("{}")
 }
 
 // Photo du logement, montrée en galerie sur la page client. key = clé de lib/storage.ts.
 model PropertyPhoto {
-  id         Int      @id @default(autoincrement())
-  propertyId Int
-  property   Property @relation(fields: [propertyId], references: [id], onDelete: Cascade)
-  key        String
-  caption    String   @default("")
-  order      Int      @default(0)
-  createdAt  DateTime @default(now())
+  id           Int      @id @default(autoincrement())
+  propertyId   Int
+  property     Property @relation(fields: [propertyId], references: [id], onDelete: Cascade)
+  key          String
+  caption      String   @default("")
+  order        Int      @default(0)
+  createdAt    DateTime @default(now())
+  // Versions anglaise et néerlandaise des textes montrés au client (lib/content-i18n.ts).
+  translations Json     @default("{}")
 
   @@index([propertyId, order])
 }
@@ -60,11 +64,13 @@ model PropertyPhoto {
 // Famille de l'inventaire (Vaisselle, Électroménager…), avec son ordre d'affichage.
 // Le nom est recopié dans InventoryItem.category, que lisent les pages d'état des lieux.
 model InventoryCategory {
-  id         Int      @id @default(autoincrement())
-  propertyId Int
-  property   Property @relation(fields: [propertyId], references: [id], onDelete: Cascade)
-  name       String
-  order      Int      @default(0)
+  id           Int      @id @default(autoincrement())
+  propertyId   Int
+  property     Property @relation(fields: [propertyId], references: [id], onDelete: Cascade)
+  name         String
+  order        Int      @default(0)
+  // Versions anglaise et néerlandaise des textes montrés au client (lib/content-i18n.ts).
+  translations Json     @default("{}")
 
   @@unique([propertyId, name])
 }
@@ -207,32 +213,36 @@ model Payment {
 // une ligne "![légende](clé)" affiche une image (clé de lib/storage.ts).
 // icon : "i:nom" = icône de la bibliothèque (lib/icons), sinon emoji (anciennes sections).
 model HouseInfoSection {
-  id         Int      @id @default(autoincrement())
-  propertyId Int
-  property   Property @relation(fields: [propertyId], references: [id], onDelete: Cascade)
-  title      String
-  icon       String? // "i:nom" ou emoji, facultatif
-  body       String
-  order      Int      @default(0)
-  updatedAt  DateTime @updatedAt
+  id           Int      @id @default(autoincrement())
+  propertyId   Int
+  property     Property @relation(fields: [propertyId], references: [id], onDelete: Cascade)
+  title        String
+  icon         String? // "i:nom" ou emoji, facultatif
+  body         String
+  order        Int      @default(0)
+  updatedAt    DateTime @updatedAt
+  // Versions anglaise et néerlandaise des textes montrés au client (lib/content-i18n.ts).
+  translations Json     @default("{}")
 }
 
 // Un élément de l'inventaire (état des lieux d'entrée).
 // On n'efface pas un élément déjà contrôlé : on passe active à false.
 model InventoryItem {
-  id          Int               @id @default(autoincrement())
-  propertyId  Int
-  property    Property          @relation(fields: [propertyId], references: [id], onDelete: Cascade)
-  category    String // "Vaisselle", "Ustensiles", "Linge"...
-  name        String
-  expectedQty Int               @default(1)
-  order       Int               @default(0)
-  active      Boolean           @default(true)
-  photoKey    String? // imagette (clé de lib/storage.ts)
-  checks      InventoryCheck[]
-  exitChecks  ExitCheck[]
-  photos      InspectionPhoto[]
-  anomalies   Anomaly[]
+  id           Int               @id @default(autoincrement())
+  propertyId   Int
+  property     Property          @relation(fields: [propertyId], references: [id], onDelete: Cascade)
+  category     String // "Vaisselle", "Ustensiles", "Linge"...
+  name         String
+  expectedQty  Int               @default(1)
+  order        Int               @default(0)
+  active       Boolean           @default(true)
+  photoKey     String? // imagette (clé de lib/storage.ts)
+  checks       InventoryCheck[]
+  exitChecks   ExitCheck[]
+  photos       InspectionPhoto[]
+  anomalies    Anomaly[]
+  // Versions anglaise et néerlandaise des textes montrés au client (lib/content-i18n.ts).
+  translations Json              @default("{}")
 }
 
 // Ce que le client a constaté pour un élément, pendant son état des lieux.

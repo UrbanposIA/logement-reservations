@@ -178,7 +178,7 @@ export function GuestView({
             <InventoryChecklist
               target={{ kind: "entree", token }}
               photos={photos}
-              items={items.map(({ id, category, name, expectedQty, photoUrl }) => ({ id, category, name, expectedQty, photoUrl }))}
+              items={items.map(({ id, category, categoryLabel, name, expectedQty, photoUrl }) => ({ id, category, categoryLabel, name, expectedQty, photoUrl }))}
               initialChecks={checks.map(({ itemId, status, qty, comment }) => ({ itemId, status, qty, comment }))}
               locked={Boolean(submission)}
               preview={readOnly}

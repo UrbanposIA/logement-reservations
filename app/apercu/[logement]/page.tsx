@@ -7,6 +7,7 @@ import { requireOwner } from "@/lib/auth";
 import { addDays, todayUTC } from "@/lib/dates";
 import { getGuestData } from "@/lib/guest/data";
 import { stayExtras } from "@/lib/guest/extras";
+import { localize } from "@/lib/content-i18n";
 import { guestLang } from "@/lib/guest/i18n";
 import { photoUrl } from "@/lib/storage";
 import { GuestShell, GuestView } from "@/components/guest/GuestView";
@@ -22,10 +23,11 @@ export default async function GuestPreviewPage({ params, searchParams }: PagePro
   await connection();
   await requireOwner();
   const id = Number((await params).logement);
-  const property = Number.isInteger(id) ? await prisma.property.findUnique({ where: { id } }) : null;
-  if (!property) notFound();
+  const row = Number.isInteger(id) ? await prisma.property.findUnique({ where: { id } }) : null;
+  if (!row) notFound();
   const { lang: langParam } = await searchParams;
-  const lang = guestLang(langParam, property.guestLanguage, "");
+  const lang = guestLang(langParam, row.guestLanguage, "");
+  const property = localize(row, ["emergencyInfo", "depositAmount", "depositTerms", "accessCode"], lang);
   const today = todayUTC();
   const logo = property.logoKey ? await photoUrl(property.logoKey).catch(() => null) : null;
 
@@ -45,7 +47,7 @@ export default async function GuestPreviewPage({ params, searchParams }: PagePro
         firstName="Camille"
         checkIn={today}
         checkOut={addDays(today, 7)}
-        data={await getGuestData({ id: 0, propertyId: property.id })}
+        data={await getGuestData({ id: 0, propertyId: property.id }, lang)}
         readOnly
         extras={stayExtras({
           accessCode: "",
