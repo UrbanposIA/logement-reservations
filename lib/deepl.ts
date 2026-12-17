@@ -46,11 +46,21 @@ export async function deeplTranslate(texts: string[], lang: "en" | "nl", keyOver
   for (const lines of split) for (const l of lines) if (l.trim() && !KEEP.test(l)) todo.push(l);
   if (todo.length === 0) return texts;
 
+  // Variables des modèles d'e-mail ({prenom}, {logement}…) : protégées pour que DeepL ne les traduise pas.
+  const vars = todo.some((t) => PLACEHOLDER.test(t));
+  const sent = vars ? todo.map(protect) : todo;
+
   const host = key.endsWith(":fx") ? "https://api-free.deepl.com" : "https://api.deepl.com";
   const res = await fetch(`${host}/v2/translate`, {
     method: "POST",
     headers: { Authorization: `DeepL-Auth-Key ${key}`, "Content-Type": "application/json" },
-    body: JSON.stringify({ text: todo, source_lang: "FR", target_lang: TARGET[lang], preserve_formatting: true }),
+    body: JSON.stringify({
+      text: sent,
+      source_lang: "FR",
+      target_lang: TARGET[lang],
+      preserve_formatting: true,
+      ...(vars ? { tag_handling: "xml", ignore_tags: ["v"] } : {}),
+    }),
     cache: "no-store",
   }).catch(() => null);
   if (!res) throw new Error("DeepL est injoignable pour le moment, réessayez.");
@@ -58,7 +68,14 @@ export async function deeplTranslate(texts: string[], lang: "en" | "nl", keyOver
   if (res.status === 456) throw new Error("Quota DeepL du mois épuisé.");
   if (!res.ok) throw new Error(`DeepL a refusé la traduction (erreur ${res.status}).`);
   const data = (await res.json()) as { translations: { text: string }[] };
+  if (vars) data.translations = data.translations.map((t) => ({ text: unprotect(t.text) }));
 
   let i = 0;
   return split.map((lines) => lines.map((l) => (l.trim() && !KEEP.test(l) ? data.translations[i++]?.text ?? l : l)).join("\n"));
 }
+
+const PLACEHOLDER = /\{[a-z_]+\}/;
+const escapeXml = (t: string) => t.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+const protect = (t: string) => escapeXml(t).replace(/\{([a-z_]+)\}/g, "<v>$1</v>");
+const unprotect = (t: string) =>
+  t.replace(/<v>\s*([a-z_]+)\s*<\/v>/g, "{$1}").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&amp;/g, "&");

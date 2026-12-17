@@ -35,6 +35,10 @@ model Property {
   // (ou N jours avant). Une réservation peut avoir son propre code (Reservation.accessCode).
   accessCode           String              @default("")
   accessCodeDaysBefore Int                 @default(0)
+  // E-mail envoyé au client quand son lien s'ouvre (vide = texte par défaut, lib/email/welcome.ts).
+  // Versions EN/NL dans `translations`.
+  emailSubject         String              @default("")
+  emailBody            String              @default("")
   createdAt            DateTime            @default(now())
   reservations         Reservation[]
   houseInfoSections    HouseInfoSection[]
@@ -88,6 +92,11 @@ model AppSettings {
   notifyExitToClose    Boolean  @default(true)
   // Clé API DeepL (bouton Traduire), chiffrée par lib/secret-box.ts ; jamais renvoyée au navigateur.
   deeplKey             String?
+  // E-mails aux clients (Resend) : clé chiffrée comme la clé DeepL, expéditeur « Nom <adresse> ».
+  resendKey            String?
+  emailFrom            String   @default("")
+  // Envoi automatique de l'e-mail d'accueil le jour où le lien client s'ouvre (cron /api/cron/emails).
+  emailAuto            Boolean  @default(false)
   updatedAt            DateTime @updatedAt
 }
 
@@ -152,31 +161,32 @@ model Client {
 }
 
 model Reservation {
-  id            Int       @id @default(autoincrement())
-  propertyId    Int
-  property      Property  @relation(fields: [propertyId], references: [id], onDelete: Restrict)
-  clientId      Int
-  client        Client    @relation(fields: [clientId], references: [id], onDelete: Restrict)
-  checkIn       DateTime // jour d'arrivée, minuit UTC
-  checkOut      DateTime // jour de départ, minuit UTC
-  adults        Int       @default(1)
-  children      Int       @default(0)
-  status        String    @default("confirmee") // confirmee | option | annulee
-  ownerStay     Boolean   @default(false) // occupation propriétaire : total 0, hors statistiques de location
-  price         String    @default("") // détail du prix en texte libre (ancien champ « Prix convenu »)
-  totalCents    Int? // montant total du séjour, en centimes (statistiques, reste dû)
-  depositCents  Int? // caution demandée ; null = montant de Paramètres
-  accessCode    String    @default("") // vide = code du logement
+  id             Int       @id @default(autoincrement())
+  propertyId     Int
+  property       Property  @relation(fields: [propertyId], references: [id], onDelete: Restrict)
+  clientId       Int
+  client         Client    @relation(fields: [clientId], references: [id], onDelete: Restrict)
+  checkIn        DateTime // jour d'arrivée, minuit UTC
+  checkOut       DateTime // jour de départ, minuit UTC
+  adults         Int       @default(1)
+  children       Int       @default(0)
+  status         String    @default("confirmee") // confirmee | option | annulee
+  ownerStay      Boolean   @default(false) // occupation propriétaire : total 0, hors statistiques de location
+  price          String    @default("") // détail du prix en texte libre (ancien champ « Prix convenu »)
+  totalCents     Int? // montant total du séjour, en centimes (statistiques, reste dû)
+  depositCents   Int? // caution demandée ; null = montant de Paramètres
+  accessCode     String    @default("") // vide = code du logement
   // Formulaire « avant l'arrivée » rempli par le client sur sa page.
-  arrivalTime   String    @default("")
-  guestCount    Int?
-  vehiclePlate  String    @default("")
-  guestRequests String    @default("")
-  preArrivalAt  DateTime?
-  notes         String    @default("")
-  accessToken   String    @unique // lien client /s/[token]
-  createdAt     DateTime  @default(now())
-  updatedAt     DateTime  @updatedAt
+  arrivalTime    String    @default("")
+  guestCount     Int?
+  vehiclePlate   String    @default("")
+  guestRequests  String    @default("")
+  preArrivalAt   DateTime?
+  notes          String    @default("")
+  accessToken    String    @unique // lien client /s/[token]
+  welcomeEmailAt DateTime? // e-mail d'accueil envoyé automatiquement (une seule fois)
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
 
   // Partie client
   inventoryChecks     InventoryCheck[]
@@ -187,6 +197,7 @@ model Reservation {
   inspectionPhotos    InspectionPhoto[]
   anomalies           Anomaly[]
   payments            Payment[]
+  emailLogs           EmailLog[]
 
   @@index([propertyId, checkIn, checkOut])
   @@index([clientId])
@@ -369,4 +380,22 @@ model Anomaly {
   @@index([status, createdAt])
   @@index([propertyId, createdAt])
   @@index([reservationId, phase])
+}
+
+// Trace des e-mails envoyés aux clients (réussis ou en erreur).
+model EmailLog {
+  id            Int         @id @default(autoincrement())
+  reservationId Int
+  reservation   Reservation @relation(fields: [reservationId], references: [id], onDelete: Cascade)
+  kind          String      @default("bienvenue")
+  to            String
+  lang          String
+  subject       String      @default("")
+  auto          Boolean     @default(false) // true = tâche planifiée, false = bouton du propriétaire
+  status        String // envoye | erreur
+  error         String      @default("")
+  providerId    String      @default("")
+  createdAt     DateTime    @default(now())
+
+  @@index([reservationId])
 }

@@ -11,8 +11,9 @@ import { TrStatus, trStatus } from "@/components/translate/TrStatus";
 import { langName, type EditLang, type TrValues } from "@/lib/content-lang";
 import { saveTranslation, translateTexts } from "@/lib/translation-actions";
 
-type Fields = { emergencyInfo: string; accessCode: string; depositAmount: string; depositTerms: string };
-const LABELS: { key: keyof Fields; label: string; rows: number }[] = [
+type Fields = Record<string, string>;
+export type LangLabel = { key: string; label: string; rows: number };
+const LABELS: LangLabel[] = [
   { key: "emergencyInfo", label: "En cas d'urgence", rows: 3 },
   { key: "accessCode", label: "Code d'accès et explication", rows: 2 },
   { key: "depositAmount", label: "Montant de la caution", rows: 1 },
@@ -25,15 +26,25 @@ export function GuestPageLang({
   tr,
   deepl,
   children,
+  labels = LABELS,
+  intro,
+  emptyNote,
+  translateAll = true,
 }: {
   propertyId: number;
   fr: Fields;
   tr: TrValues;
   deepl: boolean;
   children: ReactNode;
+  /** Champs traduisibles de ce bloc (par défaut : ceux de la page client). */
+  labels?: LangLabel[];
+  intro?: string;
+  emptyNote?: string;
+  /** Bouton « Traduire » qui traduit tous les textes du logement d'un coup. */
+  translateAll?: boolean;
 }) {
   const [lang, setLang] = useState<EditLang>("fr");
-  const status = (["en", "nl"] as const).map((l) => trStatus(tr, l, fr)).find((s) => s && s !== "ok") ?? null;
+  const status = (["en", "nl"] as const).map((l) => trStatus(tr, l, pickFields(fr, labels))).find((s) => s && s !== "ok") ?? null;
 
   return (
     <div className="space-y-4">
@@ -41,32 +52,56 @@ export function GuestPageLang({
         <span className="text-sm text-stone-600">Langue des textes</span>
         <LangToggle value={lang} onChange={setLang} />
         <TrStatus status={status} />
-        <TranslateButton targets={[{ kind: "property", id: propertyId }]} deepl={deepl} className="ml-auto" />
+        {translateAll && <TranslateButton targets={[{ kind: "property", id: propertyId }]} deepl={deepl} className="ml-auto" />}
       </div>
       <div hidden={lang !== "fr"}>{children}</div>
-      {lang !== "fr" && <Editor key={lang} propertyId={propertyId} lang={lang} fr={fr} tr={tr} deepl={deepl} />}
+      {lang !== "fr" && (
+        <Editor key={lang} propertyId={propertyId} lang={lang} fr={fr} tr={tr} deepl={deepl} labels={labels} intro={intro} emptyNote={emptyNote} />
+      )}
     </div>
   );
 }
 
-function Editor({ propertyId, lang, fr, tr, deepl }: { propertyId: number; lang: "en" | "nl"; fr: Fields; tr: TrValues; deepl: boolean }) {
+function Editor({
+  propertyId,
+  lang,
+  fr,
+  tr,
+  deepl,
+  labels,
+  intro,
+  emptyNote,
+}: {
+  propertyId: number;
+  lang: "en" | "nl";
+  fr: Fields;
+  tr: TrValues;
+  deepl: boolean;
+  labels: LangLabel[];
+  intro?: string;
+  emptyNote?: string;
+}) {
   const router = useRouter();
-  const initial = Object.fromEntries(LABELS.map(({ key }) => [key, tr[lang]?.[key] ?? ""])) as Fields;
+  const initial = Object.fromEntries(labels.map(({ key }) => [key, tr[lang]?.[key] ?? ""])) as Fields;
   const [values, setValues] = useState<Fields>(initial);
   const [msg, setMsg] = useState<string | null>(null);
   const [pending, start] = useTransition();
-  const shown = LABELS.filter(({ key }) => fr[key].trim());
-  const dirty = LABELS.some(({ key }) => values[key] !== initial[key]);
+  const shown = labels.filter(({ key }) => fr[key].trim());
+  const dirty = labels.some(({ key }) => values[key] !== initial[key]);
 
   if (shown.length === 0) {
-    return <p className="text-sm text-stone-500">Aucun texte libre à traduire : remplissez d&apos;abord les champs en français.</p>;
+    return <p className="text-sm text-stone-500">{emptyNote ?? "Aucun texte libre à traduire : remplissez d'abord les champs en français."}</p>;
   }
 
   return (
     <div className="space-y-4">
       <p className="text-sm text-stone-600">
-        Textes en {langName(lang)} montrés aux clients qui lisent leur page dans cette langue. Vide : le français est affiché.
-        Les horaires, le contact et le logo sont communs à toutes les langues.
+        {intro ?? (
+          <>
+            Textes en {langName(lang)} montrés aux clients qui lisent leur page dans cette langue. Vide : le français est affiché.
+            Les horaires, le contact et le logo sont communs à toutes les langues.
+          </>
+        )}
       </p>
       {shown.map(({ key, label, rows }) => {
         const src = tr.src?.[key];
@@ -130,3 +165,5 @@ function Editor({ propertyId, lang, fr, tr, deepl }: { propertyId: number; lang:
     </div>
   );
 }
+
+const pickFields = (fr: Fields, labels: LangLabel[]) => Object.fromEntries(labels.map(({ key }) => [key, fr[key] ?? ""]));

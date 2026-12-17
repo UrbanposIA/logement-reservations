@@ -10,7 +10,7 @@ export const EDIT_LANGS: { code: EditLang; label: string; name: string }[] = [
 export const langName = (l: EditLang) => EDIT_LANGS.find((x) => x.code === l)!.name;
 
 export const TR_FIELDS = {
-  property: ["emergencyInfo", "depositAmount", "depositTerms", "accessCode"],
+  property: ["emergencyInfo", "depositAmount", "depositTerms", "accessCode", "emailSubject", "emailBody"],
   section: ["title", "body"],
   family: ["name"],
   item: ["name"],

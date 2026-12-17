@@ -12,6 +12,7 @@ import CopyButton from "../../CopyButton";
 import ConfirmButton from "../../ConfirmButton";
 import { accessCodeFrom, accessCodeOf } from "@/lib/access-code";
 import { PaymentsPanel } from "./PaymentsPanel";
+import { EmailPanel } from "./EmailPanel";
 import { OwnerReservationPanel } from "@/components/guest/OwnerReservationPanel";
 
 export const metadata = { title: "Réservation" };
@@ -28,11 +29,11 @@ export default async function ReservationPage({
   searchParams,
 }: {
   params: Promise<{ id: string }>;
-  searchParams: Promise<{ lien?: string; paiement?: string }>;
+  searchParams: Promise<{ lien?: string; paiement?: string; email?: string }>;
 }) {
   await requireOwner();
   const id = Number((await params).id);
-  const { lien, paiement } = await searchParams;
+  const { lien, paiement, email } = await searchParams;
   const r = Number.isInteger(id) ? await prisma.reservation.findUnique({ where: { id }, include: { client: true, property: true } }) : null;
   if (!r) notFound();
 
@@ -83,6 +84,10 @@ export default async function ReservationPage({
           </form>
         </div>
       </section>
+
+      <Suspense fallback={<div className="card text-sm text-stone-500">Chargement…</div>}>
+        <EmailPanel r={r} flash={email} />
+      </Suspense>
 
       <section className="card grid gap-4 text-sm sm:grid-cols-2">
         <div>

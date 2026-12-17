@@ -14,7 +14,19 @@ import { vapidPublicKey } from "@/lib/push";
 import { deeplKeyInfo } from "@/lib/deepl";
 import { trValues } from "@/lib/edit-lang";
 import { GuestPageLang } from "./GuestPageLang";
-import { saveDeeplKey, saveAccessWindow, saveCleanerRights, saveGuestPage, saveNotifications, savePhotoRetention } from "./actions";
+import {
+  saveDeeplKey,
+  saveAccessWindow,
+  saveCleanerRights,
+  saveEmailSettings,
+  saveEmailTemplate,
+  saveGuestPage,
+  saveNotifications,
+  savePhotoRetention,
+  sendTestEmail,
+} from "./actions";
+import { emailConfig } from "@/lib/email/resend";
+import { DEFAULT_WELCOME, PLACEHOLDERS } from "@/lib/email/welcome-text";
 
 export const metadata = { title: "Paramètres" };
 
@@ -27,11 +39,15 @@ const OK_TEXT: Record<string, string> = {
   deepl: "Clé DeepL enregistrée.",
   "deepl-test": "La clé DeepL fonctionne.",
   "deepl-supprimee": "Clé DeepL supprimée.",
+  emails: "Réglages des e-mails enregistrés.",
+  "email-cle-supprimee": "Clé Resend supprimée, envoi automatique coupé.",
+  "email-modele": "Modèle d'e-mail enregistré.",
+  "email-essai": "E-mail d'essai envoyé.",
 };
 
 export default async function SettingsPage({ searchParams }: PageProps<"/proprio/parametres">) {
   const user = await requireOwner();
-  const { logement, ok, deepl, msg, essai } = await searchParams;
+  const { logement, ok, deepl, msg, essai, email, a } = await searchParams;
   const [{ all, current }, perms, settings, cleanerCount, photoCount, devices] = await Promise.all([
     resolveProperty(typeof logement === "string" ? logement : null),
     getCleanerPermissions(),
@@ -40,13 +56,17 @@ export default async function SettingsPage({ searchParams }: PageProps<"/proprio
     prisma.inspectionPhoto.count(),
     prisma.pushSubscription.count({ where: { userId: user.id } }),
   ]);
-  const deeplInfo = await deeplKeyInfo();
+  const [deeplInfo, mailCfg] = await Promise.all([deeplKeyInfo(), emailConfig()]);
   const expired = settings.photoRetentionMonths ? await countExpiredPhotos(settings.photoRetentionMonths) : 0;
   const logoUrl = current?.logoKey ? await photoUrl(current.logoKey).catch(() => null) : null;
-  const okText = typeof ok === "string" ? OK_TEXT[ok] : undefined;
+  const okText = typeof ok === "string" ? (ok === "email-essai" && typeof a === "string" ? `E-mail d'essai envoyé à ${a}.` : OK_TEXT[ok]) : undefined;
   // Section ouverte au chargement : celle qu'on vient d'enregistrer.
   const openKey =
-    typeof deepl === "string" || typeof essai === "string" || (typeof ok === "string" && ok.startsWith("deepl")) ? "traduction" : ok;
+        typeof deepl === "string" || typeof essai === "string" || (typeof ok === "string" && ok.startsWith("deepl"))
+      ? "traduction"
+      : typeof email === "string" || (typeof ok === "string" && ok.startsWith("email"))
+        ? "emails"
+        : ok;
   const forName = all.length > 1 && current ? ` pour ${current.name}` : "";
 
   return (
@@ -54,7 +74,7 @@ export default async function SettingsPage({ searchParams }: PageProps<"/proprio
       <div>
         <h1 className="text-2xl font-semibold">Paramètres</h1>
         <p className="mt-1 text-sm text-stone-600">
-          Page client, lien d&apos;accès, équipe ménage, notifications et conservation des photos.
+          Page client, lien d&apos;accès, e-mails aux clients, équipe ménage, notifications et conservation des photos.
         </p>
       </div>
       {okText && <p className="rounded-lg bg-emerald-50 px-3 py-2 text-sm text-emerald-800">{okText}</p>}
@@ -186,6 +206,113 @@ export default async function SettingsPage({ searchParams }: PageProps<"/proprio
               <button className="btn-primary">Enregistrer</button>
             </form>
           </Section>
+
+          <Section
+            id="emails"
+            title="E-mails aux clients"
+            summary={
+              !mailCfg.key ? "Pas encore configuré" : mailCfg.auto ? "Envoi automatique le jour où le lien s'ouvre" : "Configuré, envoi automatique coupé"
+            }
+            open={openKey === "emails"}
+          >
+            <p className="text-sm text-stone-600">
+              Le jour où le lien du client s&apos;ouvre, l&apos;app lui envoie un e-mail avec son lien, dans sa langue (envoi vers 8 h).
+              Une seule fois par réservation, seulement pour les réservations confirmées avec une adresse e-mail, jamais pour une
+              réservation annulée ou une occupation propriétaire. Vous pouvez aussi l&apos;envoyer ou le renvoyer depuis chaque
+              réservation. Les e-mails partent par{" "}
+              <a href="https://resend.com" target="_blank" rel="noreferrer" className="text-teal-700 hover:underline">Resend</a>{" "}
+              (gratuit jusqu&apos;à 3 000 e-mails par mois), avec votre propre adresse.
+            </p>
+            {email === "erreur" && typeof msg === "string" && <p className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">{msg}</p>}
+
+            <form action={saveEmailSettings} className="space-y-4">
+              <p className="text-sm">
+                {mailCfg.key ? (
+                  <span className="rounded-full bg-emerald-50 px-2.5 py-1 text-emerald-800">Clé Resend enregistrée (…{mailCfg.key.slice(-4)})</span>
+                ) : (
+                  <span className="rounded-full bg-stone-100 px-2.5 py-1 text-stone-600">Aucune clé : aucun e-mail n&apos;est envoyé</span>
+                )}
+                {mailCfg.unreadable && <span className="ml-2 text-amber-800">La clé enregistrée est illisible, saisissez-la à nouveau.</span>}
+              </p>
+              <div className="grid gap-4 sm:grid-cols-2">
+                <Field label="Clé API Resend" hint="Commence par re_. Enregistrée chiffrée, plus jamais affichée. Vide : garder l'actuelle.">
+                  <input name="resendKey" type="password" autoComplete="off" placeholder={mailCfg.key ? "Nouvelle clé" : "re_…"} className="input font-mono text-sm" />
+                </Field>
+                <Field label="Expéditeur" hint="Nom et adresse d'un domaine vérifié chez Resend. Les réponses du client vont à l'e-mail de contact de la page client.">
+                  <input name="emailFrom" defaultValue={mailCfg.from} maxLength={200} placeholder="Villa des Pins <sejour@mondomaine.be>" className="input" />
+                </Field>
+              </div>
+              <Check name="emailAuto" checked={mailCfg.auto} label="Envoyer automatiquement l'e-mail le jour où le lien s'ouvre" help="À cocher une fois l'e-mail d'essai bien reçu." />
+              <div className="flex flex-wrap gap-2">
+                <button name="op" value="enregistrer" className="btn-primary">Enregistrer</button>
+                {mailCfg.key && (
+                  <button name="op" value="supprimer-cle" className="btn-secondary text-red-700">Supprimer la clé</button>
+                )}
+              </div>
+            </form>
+
+            <div className="space-y-3 border-t border-stone-100 pt-4">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <h3 className="font-medium">Texte de l&apos;e-mail{forName}</h3>
+                <span className="flex gap-1 text-sm">
+                  Aperçu :
+                  {(["fr", "en", "nl"] as const).map((l) => (
+                    <a key={l} href={`/proprio/parametres/apercu-email?logement=${current.id}&lang=${l}`} target="_blank" rel="noreferrer" className="text-teal-700 hover:underline">
+                      {l.toUpperCase()}
+                    </a>
+                  ))}
+                </span>
+              </div>
+              <p className="text-sm text-stone-500">
+                Un bouton « Ouvrir mon espace séjour » avec le lien est toujours ajouté sous le texte. Variables remplacées à
+                l&apos;envoi : {PLACEHOLDERS.map((p) => `{${p.key}}`).join(" ")}.
+              </p>
+              <GuestPageLang
+                propertyId={current.id}
+                fr={{ emailSubject: current.emailSubject, emailBody: current.emailBody }}
+                tr={trValues(current.translations)}
+                deepl={!!deeplInfo.source}
+                translateAll={false}
+                labels={[
+                  { key: "emailSubject", label: "Objet", rows: 1 },
+                  { key: "emailBody", label: "Texte", rows: 10 },
+                ]}
+                intro="E-mail envoyé aux clients qui lisent leur page dans cette langue. Gardez les variables entre accolades telles quelles. Vide : texte par défaut de l'app dans cette langue."
+                emptyNote="Texte par défaut de l'app, déjà traduit en anglais et en néerlandais. Si vous modifiez le français, traduisez-le ensuite ici."
+              >
+                <form action={saveEmailTemplate} className="space-y-3">
+                  <input type="hidden" name="propertyId" value={current.id} />
+                  <Field label="Objet">
+                    <input name="emailSubject" maxLength={250} defaultValue={current.emailSubject || DEFAULT_WELCOME.fr.emailSubject} className="input" />
+                  </Field>
+                  <Field label="Texte">
+                    <textarea name="emailBody" rows={10} maxLength={8000} defaultValue={current.emailBody || DEFAULT_WELCOME.fr.emailBody} className="input" />
+                  </Field>
+                  <div className="flex flex-wrap gap-2">
+                    <button name="op" value="enregistrer" className="btn-primary">Enregistrer le texte</button>
+                    {(current.emailSubject || current.emailBody) && (
+                      <button name="op" value="defaut" className="btn-secondary">Revenir au texte par défaut</button>
+                    )}
+                  </div>
+                </form>
+              </GuestPageLang>
+            </div>
+
+            <form action={sendTestEmail} className="flex flex-col gap-2 border-t border-stone-100 pt-4 sm:flex-row sm:items-end">
+              <input type="hidden" name="propertyId" value={current.id} />
+              <Field label="E-mail d'essai à">
+                <input type="email" name="to" required placeholder="votre@adresse.be" className="input" />
+              </Field>
+              <Field label="Langue">
+                <select name="lang" className="input">
+                  <option value="fr">Français</option>
+                  <option value="en">Anglais</option>
+                  <option value="nl">Néerlandais</option>
+                </select>
+              </Field>
+              <button className="btn-secondary whitespace-nowrap" disabled={!mailCfg.key}>Envoyer un essai</button>
+            </form>
+          </Section>
         </>
       ) : (
         <p className="card text-sm text-stone-500">Ajoutez d&apos;abord un logement pour régler la page client.</p>
@@ -250,7 +377,7 @@ export default async function SettingsPage({ searchParams }: PageProps<"/proprio
         <div>
           <p className="mt-1 text-sm text-stone-600">
             Ce qui vous est signalé : pastille rouge dans le menu, encadré « À traiter » sur le calendrier et, si
-            vous les activez ci-dessous, alertes sur votre téléphone. Pas d&apos;e-mail.
+            vous les activez ci-dessous, alertes sur votre téléphone.
           </p>
         </div>
         <form action={saveNotifications} className="space-y-3">
