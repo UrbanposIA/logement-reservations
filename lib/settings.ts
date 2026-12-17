@@ -5,7 +5,7 @@ import { prisma } from "@/lib/db";
 import { requireCleaner, type SessionUser } from "@/lib/auth";
 import { CLEANER_PERMISSIONS, type CleanerPermission } from "@/lib/permissions";
 
-const DEFAULT_PERMISSIONS: CleanerPermission[] = ["sorties"];
+const DEFAULT_PERMISSIONS: CleanerPermission[] = ["sorties", "planning"];
 
 /** Réglages généraux (valeurs par défaut tant que rien n'est enregistré). */
 export const getAppSettings = cache(async () => {

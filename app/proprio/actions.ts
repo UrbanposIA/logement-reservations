@@ -1,5 +1,6 @@
 "use server";
 
+import { syncCleaningTask } from "@/lib/cleaning";
 import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import { prisma } from "@/lib/db";
@@ -145,6 +146,8 @@ export async function saveReservation(_prev: FormState, fd: FormData): Promise<F
   const r = id
     ? await prisma.reservation.update({ where: { id }, data })
     : await prisma.reservation.create({ data: { ...data, accessToken: newToken() } });
+  // Planning du ménage : intervention créée (ou déplacée, ou retirée si annulée) avec le départ.
+  await syncCleaningTask(r.id).catch((e) => console.error("ménage:", e));
 
   revalidatePath("/proprio", "layout");
   redirect(`/proprio/reservations/${r.id}`);
