@@ -34,7 +34,7 @@ export default async function EditReservationPage({ params }: { params: Promise<
   return (
     <div className="mx-auto max-w-3xl">
       <h1 className="mb-5 text-2xl font-semibold">Modifier la réservation</h1>
-      <ReservationForm clients={clients} properties={properties.map((p) => ({ id: p.id, label: p.name }))} initial={initial} depositHint={properties.find((p) => p.id === r.propertyId)?.depositAmount} />
+      <ReservationForm clients={clients} properties={properties.map((p) => ({ id: p.id, label: p.name, deposit: p.depositAmount }))} initial={initial} />
     </div>
   );
 }

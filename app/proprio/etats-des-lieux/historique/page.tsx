@@ -16,7 +16,7 @@ type Hit = { reservationId: number; date: Date; phase: "entree" | "sortie"; stat
 export default async function HistoryPage({ searchParams }: PageProps<"/proprio/etats-des-lieux/historique">) {
   await requireOwner();
   const { all, current } = await resolveProperty((await searchParams).logement as string | undefined);
-  const openCount = await countOpenAnomalies();
+  const openCount = await countOpenAnomalies(current?.id);
   const header = (
     <>
       <div>
@@ -25,7 +25,7 @@ export default async function HistoryPage({ searchParams }: PageProps<"/proprio/
           Suivi de l&apos;usure dans le temps : les objets signalés manquants ou abîmés, séjour après séjour.
         </p>
       </div>
-      <EdlTabs active="historique" openAnomalies={openCount} />
+      <EdlTabs active="historique" openAnomalies={openCount} query={all.length > 1 && current ? `logement=${current.id}` : ""} />
       <PropertySwitcher all={all} currentId={current?.id} href={(id) => `/proprio/etats-des-lieux/historique?logement=${id}`} />
     </>
   );

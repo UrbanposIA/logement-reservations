@@ -4,16 +4,22 @@ import { getAnomalies } from "@/lib/edl-data";
 import { countOpenAnomalies } from "@/lib/guest/anomalies";
 import { AnomalyCard } from "@/components/edl/AnomalyCard";
 import { EdlTabs } from "@/components/edl/ui";
+import { resolvePropertyFilter } from "@/lib/properties";
+import PropertySwitcher from "@/app/proprio/PropertySwitcher";
 
 export const metadata = { title: "Anomalies" };
 
 // Alertes : objets manquants ou abîmés et autres problèmes signalés pendant les états des lieux.
 export default async function AnomaliesPage({ searchParams }: PageProps<"/proprio/etats-des-lieux/anomalies">) {
   await requireOwner();
-  const done = (await searchParams).vue === "traitees";
+  const sp = await searchParams;
+  const done = sp.vue === "traitees";
+  const { all, current, multi } = await resolvePropertyFilter(sp.logement);
+  const lgq = multi && current ? `logement=${current.id}` : "";
+  const base = `/proprio/etats-des-lieux/anomalies${done ? "?vue=traitees&" : "?"}`;
   const [list, openCount] = await Promise.all([
-    getAnomalies({ status: done ? "traitee" : "ouverte" }),
-    countOpenAnomalies(),
+    getAnomalies({ status: done ? "traitee" : "ouverte", ...(current ? { propertyId: current.id } : {}) }),
+    countOpenAnomalies(current?.id),
   ]);
 
   return (
@@ -25,12 +31,13 @@ export default async function AnomaliesPage({ searchParams }: PageProps<"/propri
           vous la marquiez comme traitée.
         </p>
       </div>
-      <EdlTabs active="anomalies" openAnomalies={openCount} />
+      <EdlTabs active="anomalies" openAnomalies={openCount} query={lgq} />
+      <PropertySwitcher all={all} currentId={current?.id} href={(id) => `${base}logement=${id}`} allHref={base.slice(0, -1)} />
       <div className="flex gap-4 text-sm">
-        <Link href="/proprio/etats-des-lieux/anomalies" className={!done ? "font-semibold text-stone-900" : "text-stone-500 hover:underline"}>
+        <Link href={`/proprio/etats-des-lieux/anomalies${lgq ? `?${lgq}` : ""}`} className={!done ? "font-semibold text-stone-900" : "text-stone-500 hover:underline"}>
           À traiter ({openCount})
         </Link>
-        <Link href="/proprio/etats-des-lieux/anomalies?vue=traitees" className={done ? "font-semibold text-stone-900" : "text-stone-500 hover:underline"}>
+        <Link href={`/proprio/etats-des-lieux/anomalies?vue=traitees${lgq ? `&${lgq}` : ""}`} className={done ? "font-semibold text-stone-900" : "text-stone-500 hover:underline"}>
           Traitées
         </Link>
       </div>
@@ -39,7 +46,7 @@ export default async function AnomaliesPage({ searchParams }: PageProps<"/propri
       ) : (
         <ul className="space-y-3">
           {list.map((a) => (
-            <AnomalyCard key={a.id} a={a} />
+            <AnomalyCard key={a.id} a={a} showProperty={multi && !current} />
           ))}
         </ul>
       )}

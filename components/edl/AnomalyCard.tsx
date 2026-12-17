@@ -6,7 +6,8 @@ import { AnomalyActions } from "@/components/edl/AnomalyActions";
 import { CheckPill, Thumbs } from "@/components/edl/ui";
 
 /** Une anomalie : quoi, quand, qui l'a signalée, photos, et ce qui a été fait. */
-export function AnomalyCard({ a, showStay = true }: { a: AnomalyView; showStay?: boolean }) {
+// showProperty : nom du logement (liste « tous les logements » quand il y en a plusieurs).
+export function AnomalyCard({ a, showStay = true, showProperty = false }: { a: AnomalyView; showStay?: boolean; showProperty?: boolean }) {
   const resolved = a.status === "traitee";
   const what = a.item ? a.item.name : a.title;
   return (
@@ -26,6 +27,7 @@ export function AnomalyCard({ a, showStay = true }: { a: AnomalyView; showStay?:
             )}
           </div>
           <div className="text-sm text-stone-500">
+            {showProperty && <>{a.reservation.property.name} · </>}
             {a.item && <>{a.item.category} · </>}
             {a.phase === "entree" ? "Signalé par le client à l'arrivée" : "Signalé au départ (ménage)"}
             {showStay && (

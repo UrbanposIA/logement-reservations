@@ -13,6 +13,7 @@ export async function getConversations() {
     where: { guestMessages: { some: {} } },
     include: {
       client: true,
+      property: { select: { name: true } },
       guestMessages: { orderBy: { createdAt: "asc" } },
     },
   });

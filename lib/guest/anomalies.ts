@@ -67,6 +67,7 @@ export async function deleteFreeAnomaly(r: Res, anomalyId: number) {
   return { ok: true as const };
 }
 
-export function countOpenAnomalies() {
-  return prisma.anomaly.count({ where: { status: "ouverte" } });
+/** Anomalies ouvertes, de tous les logements ou d'un seul. */
+export function countOpenAnomalies(propertyId?: number) {
+  return prisma.anomaly.count({ where: { status: "ouverte", ...(propertyId ? { propertyId } : {}) } });
 }

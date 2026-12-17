@@ -5,12 +5,13 @@ import { getConversations } from "@/lib/guest/owner-data";
 import { formatDay } from "@/lib/guest/format";
 import { MessageThread } from "@/components/guest/MessageThread";
 import { card } from "@/components/guest/ui";
+import { prisma } from "@/lib/db";
 
 
 export default async function MessagesPage() {
   await connection();
   await requireOwner();
-  const conversations = await getConversations();
+  const [conversations, propertyCount] = await Promise.all([getConversations(), prisma.property.count()]);
 
   return (
     <div className="space-y-6">
@@ -28,7 +29,7 @@ export default async function MessagesPage() {
               )}
             </h2>
             <Link href={`/proprio/reservations/${r.id}`} className="text-sm text-stone-600 underline">
-              Séjour du {formatDay(r.checkIn)}
+              {propertyCount > 1 && <>{r.property.name} · </>}Séjour du {formatDay(r.checkIn)}
             </Link>
           </header>
           <MessageThread reservationId={r.id} messages={r.guestMessages} />

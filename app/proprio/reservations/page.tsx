@@ -4,31 +4,44 @@ import { requireOwner } from "@/lib/auth";
 import { formatDayShort, nights, todayUTC } from "@/lib/dates";
 import { euros, moneySummary } from "@/lib/money";
 import { clientName, guests, STATUS_BADGE, STATUS_LABEL } from "@/lib/format";
+import { resolvePropertyFilter } from "@/lib/properties";
+import PropertySwitcher from "../PropertySwitcher";
 
 export const metadata = { title: "Réservations" };
 
-export default async function ReservationsPage({ searchParams }: { searchParams: Promise<{ vue?: string }> }) {
+export default async function ReservationsPage({ searchParams }: { searchParams: Promise<{ vue?: string; logement?: string }> }) {
   await requireOwner();
-  const past = (await searchParams).vue === "passees";
+  const sp = await searchParams;
+  const past = sp.vue === "passees";
   const today = todayUTC();
+  const { all, current, multi } = await resolvePropertyFilter(sp.logement);
+  const lgq = multi && current ? `logement=${current.id}` : "";
   const list = await prisma.reservation.findMany({
-    where: past ? { checkOut: { lt: today } } : { checkOut: { gte: today } },
+    where: {
+      ...(past ? { checkOut: { lt: today } } : { checkOut: { gte: today } }),
+      ...(current ? { propertyId: current.id } : {}),
+    },
     include: { client: true, property: true, payments: { select: { kind: true, amountCents: true } } },
     orderBy: { checkIn: past ? "desc" : "asc" },
     take: 200,
   });
-  const multi = (await prisma.property.count()) > 1;
 
   return (
     <div className="space-y-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <h1 className="text-2xl font-semibold">Réservations</h1>
-        <Link href="/proprio/reservations/nouvelle" className="btn-primary">+ Nouvelle réservation</Link>
+        <Link href={`/proprio/reservations/nouvelle${lgq ? `?${lgq}` : ""}`} className="btn-primary">+ Nouvelle réservation</Link>
       </div>
       <div className="flex gap-2 text-sm">
-        <Link href="/proprio/reservations" className={`rounded-md px-3 py-1.5 ${!past ? "bg-stone-800 text-white" : "bg-white text-stone-600 ring-1 ring-stone-200"}`}>À venir et en cours</Link>
-        <Link href="/proprio/reservations?vue=passees" className={`rounded-md px-3 py-1.5 ${past ? "bg-stone-800 text-white" : "bg-white text-stone-600 ring-1 ring-stone-200"}`}>Passées</Link>
+        <Link href={`/proprio/reservations${lgq ? `?${lgq}` : ""}`} className={`rounded-md px-3 py-1.5 ${!past ? "bg-stone-800 text-white" : "bg-white text-stone-600 ring-1 ring-stone-200"}`}>À venir et en cours</Link>
+        <Link href={`/proprio/reservations?vue=passees${lgq ? `&${lgq}` : ""}`} className={`rounded-md px-3 py-1.5 ${past ? "bg-stone-800 text-white" : "bg-white text-stone-600 ring-1 ring-stone-200"}`}>Passées</Link>
       </div>
+      <PropertySwitcher
+        all={all}
+        currentId={current?.id}
+        href={(id) => `/proprio/reservations?${past ? "vue=passees&" : ""}logement=${id}`}
+        allHref={`/proprio/reservations${past ? "?vue=passees" : ""}`}
+      />
       <div className="card overflow-x-auto p-0">
         {list.length === 0 ? (
           <p className="p-5 text-sm text-stone-500">Aucune réservation.</p>
@@ -40,7 +53,7 @@ export default async function ReservationsPage({ searchParams }: { searchParams:
             <tbody>
               {list.map((r) => (
                 <tr key={r.id} className="border-b border-stone-100 last:border-0 hover:bg-stone-50">
-                  <td className="px-4 py-2.5"><Link href={`/proprio/reservations/${r.id}`} className="font-medium text-teal-800 hover:underline">{clientName(r.client)}</Link>{multi && <div className="text-xs text-stone-500">{r.property.name}</div>}</td>
+                  <td className="px-4 py-2.5"><Link href={`/proprio/reservations/${r.id}`} className="font-medium text-teal-800 hover:underline">{clientName(r.client)}</Link>{multi && !current && <div className="text-xs text-stone-500">{r.property.name}</div>}</td>
                   <td className="whitespace-nowrap px-4 py-2.5">{formatDayShort(r.checkIn)} → {formatDayShort(r.checkOut)} <span className="text-stone-400">({nights(r.checkIn, r.checkOut)} n.)</span></td>
                   <td className="px-4 py-2.5 text-stone-600">{guests(r)}</td>
                   <td className="whitespace-nowrap px-4 py-2.5"><PayBadge r={r} /></td>
