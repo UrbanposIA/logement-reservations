@@ -13,6 +13,7 @@ export const PLACEHOLDERS = [
   { key: "heure_depart", label: "heure de départ" },
   { key: "lien", label: "lien du séjour" },
   { key: "contact", label: "nom du contact" },
+  { key: "lien_avis", label: "lien pour laisser un avis" },
 ] as const;
 
 export const DEFAULT_WELCOME: Record<Lang, { emailSubject: string; emailBody: string }> = {

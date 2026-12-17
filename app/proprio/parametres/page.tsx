@@ -25,8 +25,9 @@ import {
   savePhotoRetention,
   sendTestEmail,
 } from "./actions";
-import { emailConfig } from "@/lib/email/resend";
-import { DEFAULT_WELCOME, PLACEHOLDERS } from "@/lib/email/welcome-text";
+import { emailConfig } from "@/lib/email/send";
+import { PLACEHOLDERS } from "@/lib/email/welcome-text";
+import { EMAIL_KINDS, isEmailKind, KINDS, type EmailKind } from "@/lib/email/kinds";
 
 export const metadata = { title: "Paramètres" };
 
@@ -40,14 +41,15 @@ const OK_TEXT: Record<string, string> = {
   "deepl-test": "La clé DeepL fonctionne.",
   "deepl-supprimee": "Clé DeepL supprimée.",
   emails: "Réglages des e-mails enregistrés.",
-  "email-cle-supprimee": "Clé Resend supprimée, envoi automatique coupé.",
+  "email-cle-supprimee": "Clé Resend supprimée, envois automatiques coupés.",
+  "email-smtp-supprime": "Mot de passe SMTP supprimé, envois automatiques coupés.",
   "email-modele": "Modèle d'e-mail enregistré.",
   "email-essai": "E-mail d'essai envoyé.",
 };
 
 export default async function SettingsPage({ searchParams }: PageProps<"/proprio/parametres">) {
   const user = await requireOwner();
-  const { logement, ok, deepl, msg, essai, email, a } = await searchParams;
+  const { logement, ok, deepl, msg, essai, email, a, type } = await searchParams;
   const [{ all, current }, perms, settings, cleanerCount, photoCount, devices] = await Promise.all([
     resolveProperty(typeof logement === "string" ? logement : null),
     getCleanerPermissions(),
@@ -67,6 +69,9 @@ export default async function SettingsPage({ searchParams }: PageProps<"/proprio
       : typeof email === "string" || (typeof ok === "string" && ok.startsWith("email"))
         ? "emails"
         : ok;
+  const kindOn: Record<EmailKind, boolean> = { bienvenue: mailCfg.auto, veille: mailCfg.reminder, depart: mailCfg.departure, avis: mailCfg.review };
+  // Modèle d'e-mail ouvert au chargement : celui qu'on vient d'enregistrer (?type=…).
+  const openTpl = isEmailKind(type) ? type : null;
   const forName = all.length > 1 && current ? ` pour ${current.name}` : "";
 
   return (
@@ -74,7 +79,7 @@ export default async function SettingsPage({ searchParams }: PageProps<"/proprio
       <div>
         <h1 className="text-2xl font-semibold">Paramètres</h1>
         <p className="mt-1 text-sm text-stone-600">
-          Page client, lien d&apos;accès, e-mails aux clients, équipe ménage, notifications et conservation des photos.
+          Page client, lien d&apos;accès, e-mails aux clients (accueil, rappel, départ, avis), équipe ménage, notifications et conservation des photos.
         </p>
       </div>
       {okText && <p className="rounded-lg bg-emerald-50 px-3 py-2 text-sm text-emerald-800">{okText}</p>}
@@ -211,97 +216,181 @@ export default async function SettingsPage({ searchParams }: PageProps<"/proprio
             id="emails"
             title="E-mails aux clients"
             summary={
-              !mailCfg.key ? "Pas encore configuré" : mailCfg.auto ? "Envoi automatique le jour où le lien s'ouvre" : "Configuré, envoi automatique coupé"
+              !mailCfg.ready
+                ? "Pas encore configuré"
+                : `${mailCfg.provider === "smtp" ? "SMTP" : "Resend"} · ${
+                    EMAIL_KINDS.filter((k) => kindOn[k]).length
+                      ? `automatiques : ${EMAIL_KINDS.filter((k) => kindOn[k]).map((k) => KINDS[k].label.toLowerCase()).join(", ")}`
+                      : "aucun envoi automatique"
+                  }`
             }
             open={openKey === "emails"}
           >
             <p className="text-sm text-stone-600">
-              Le jour où le lien du client s&apos;ouvre, l&apos;app lui envoie un e-mail avec son lien, dans sa langue (envoi vers 8 h).
-              Une seule fois par réservation, seulement pour les réservations confirmées avec une adresse e-mail, jamais pour une
-              réservation annulée ou une occupation propriétaire. Vous pouvez aussi l&apos;envoyer ou le renvoyer depuis chaque
-              réservation. Les e-mails partent par{" "}
-              <a href="https://resend.com" target="_blank" rel="noreferrer" className="text-teal-700 hover:underline">Resend</a>{" "}
-              (gratuit jusqu&apos;à 3 000 e-mails par mois), avec votre propre adresse.
+              L&apos;app envoie au client, dans sa langue, les e-mails que vous cochez ci-dessous, chaque matin vers 8 h. Une seule fois
+              par réservation et par message, seulement pour les réservations confirmées avec une adresse e-mail, jamais pour une
+              réservation annulée ou une occupation propriétaire. Chaque message peut aussi être envoyé à la main depuis la réservation.
             </p>
             {email === "erreur" && typeof msg === "string" && <p className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">{msg}</p>}
 
             <form action={saveEmailSettings} className="space-y-4">
               <p className="text-sm">
-                {mailCfg.key ? (
-                  <span className="rounded-full bg-emerald-50 px-2.5 py-1 text-emerald-800">Clé Resend enregistrée (…{mailCfg.key.slice(-4)})</span>
+                {mailCfg.ready ? (
+                  <span className="rounded-full bg-emerald-50 px-2.5 py-1 text-emerald-800">
+                    Envoi prêt par {mailCfg.provider === "smtp" ? `SMTP (${mailCfg.smtp.host})` : `Resend (clé …${mailCfg.key!.slice(-4)})`}
+                  </span>
                 ) : (
-                  <span className="rounded-full bg-stone-100 px-2.5 py-1 text-stone-600">Aucune clé : aucun e-mail n&apos;est envoyé</span>
+                  <span className="rounded-full bg-stone-100 px-2.5 py-1 text-stone-600">Pas configuré : aucun e-mail n&apos;est envoyé</span>
                 )}
-                {mailCfg.unreadable && <span className="ml-2 text-amber-800">La clé enregistrée est illisible, saisissez-la à nouveau.</span>}
+                {mailCfg.unreadable && <span className="ml-2 text-amber-800">Le mot de passe ou la clé enregistré est illisible, saisissez-le à nouveau.</span>}
               </p>
-              <div className="grid gap-4 sm:grid-cols-2">
-                <Field label="Clé API Resend" hint="Commence par re_. Enregistrée chiffrée, plus jamais affichée. Vide : garder l'actuelle.">
-                  <input name="resendKey" type="password" autoComplete="off" placeholder={mailCfg.key ? "Nouvelle clé" : "re_…"} className="input font-mono text-sm" />
-                </Field>
-                <Field label="Expéditeur" hint="Nom et adresse d'un domaine vérifié chez Resend. Les réponses du client vont à l'e-mail de contact de la page client.">
-                  <input name="emailFrom" defaultValue={mailCfg.from} maxLength={200} placeholder="Villa des Pins <sejour@mondomaine.be>" className="input" />
-                </Field>
+
+              <fieldset className="space-y-3">
+                <legend className="label">Envoyer les e-mails par</legend>
+                <div className="space-y-3 rounded-lg border border-stone-200 p-3">
+                  <label className="flex items-center gap-2 font-medium">
+                    <input type="radio" name="emailProvider" value="smtp" defaultChecked={mailCfg.provider === "smtp"} className="accent-teal-700" />
+                    La boîte mail de votre hébergeur (SMTP, ex. o2switch)
+                  </label>
+                  <div className="grid gap-4 sm:grid-cols-2">
+                    <Field label="Serveur SMTP" hint="Chez o2switch : mail.votredomaine (ou le nom du serveur indiqué dans cPanel).">
+                      <input name="smtpHost" defaultValue={mailCfg.smtp.host} maxLength={200} placeholder="mail.mondomaine.be" className="input" autoComplete="off" />
+                    </Field>
+                    <Field label="Port" hint="465 (SSL/TLS, conseillé) ou 587 (STARTTLS).">
+                      <select name="smtpPort" defaultValue={String(mailCfg.smtp.port)} className="input">
+                        <option value="465">465 (SSL/TLS)</option>
+                        <option value="587">587 (STARTTLS)</option>
+                      </select>
+                    </Field>
+                    <Field label="Identifiant" hint="L'adresse e-mail complète de la boîte.">
+                      <input name="smtpUser" defaultValue={mailCfg.smtp.user} maxLength={200} placeholder="sejour@mondomaine.be" className="input" autoComplete="off" />
+                    </Field>
+                    <Field label="Mot de passe de la boîte" hint="Enregistré chiffré, plus jamais affiché. Vide : garder l'actuel.">
+                      <input name="smtpPass" type="password" autoComplete="new-password" placeholder={mailCfg.smtp.pass ? "Enregistré (laisser vide)" : ""} className="input" />
+                    </Field>
+                  </div>
+                </div>
+                <div className="space-y-3 rounded-lg border border-stone-200 p-3">
+                  <label className="flex items-center gap-2 font-medium">
+                    <input type="radio" name="emailProvider" value="resend" defaultChecked={mailCfg.provider === "resend"} className="accent-teal-700" />
+                    Resend (service d&apos;envoi, gratuit jusqu&apos;à 3 000 e-mails par mois)
+                  </label>
+                  <Field label="Clé API Resend" hint="Commence par re_. Enregistrée chiffrée, plus jamais affichée. Vide : garder l'actuelle.">
+                    <input name="resendKey" type="password" autoComplete="off" placeholder={mailCfg.key ? "Nouvelle clé" : "re_…"} className="input font-mono text-sm" />
+                  </Field>
+                </div>
+              </fieldset>
+
+              <Field
+                label="Expéditeur"
+                hint="Nom affiché et adresse. En SMTP, utilisez l'adresse de la boîte (vide = l'identifiant). Les réponses du client vont à l'e-mail de contact de la page client."
+              >
+                <input name="emailFrom" defaultValue={mailCfg.from} maxLength={200} placeholder="Villa des Pins <sejour@mondomaine.be>" className="input" />
+              </Field>
+
+              <div>
+                <span className="label">Envoyer automatiquement</span>
+                {EMAIL_KINDS.map((k) => (
+                  <Check key={k} name={KINDS[k].flag} checked={kindOn[k]} label={KINDS[k].label} help={`Part ${KINDS[k].when}, vers 8 h.`} />
+                ))}
+                <p className="mt-1 text-xs text-stone-500">À cocher une fois l&apos;e-mail d&apos;essai bien reçu.</p>
               </div>
-              <Check name="emailAuto" checked={mailCfg.auto} label="Envoyer automatiquement l'e-mail le jour où le lien s'ouvre" help="À cocher une fois l'e-mail d'essai bien reçu." />
               <div className="flex flex-wrap gap-2">
                 <button name="op" value="enregistrer" className="btn-primary">Enregistrer</button>
+                {mailCfg.smtp.pass && (
+                  <button name="op" value="supprimer-smtp" className="btn-secondary text-red-700">Supprimer le mot de passe SMTP</button>
+                )}
                 {mailCfg.key && (
-                  <button name="op" value="supprimer-cle" className="btn-secondary text-red-700">Supprimer la clé</button>
+                  <button name="op" value="supprimer-cle" className="btn-secondary text-red-700">Supprimer la clé Resend</button>
                 )}
               </div>
             </form>
 
             <div className="space-y-3 border-t border-stone-100 pt-4">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <h3 className="font-medium">Texte de l&apos;e-mail{forName}</h3>
-                <span className="flex gap-1 text-sm">
-                  Aperçu :
-                  {(["fr", "en", "nl"] as const).map((l) => (
-                    <a key={l} href={`/proprio/parametres/apercu-email?logement=${current.id}&lang=${l}`} target="_blank" rel="noreferrer" className="text-teal-700 hover:underline">
-                      {l.toUpperCase()}
-                    </a>
-                  ))}
-                </span>
-              </div>
+              <h3 className="font-medium">Textes des e-mails{forName}</h3>
               <p className="text-sm text-stone-500">
-                Un bouton « Ouvrir mon espace séjour » avec le lien est toujours ajouté sous le texte. Variables remplacées à
-                l&apos;envoi : {PLACEHOLDERS.map((p) => `{${p.key}}`).join(" ")}.
+                Un bouton avec le lien du séjour est ajouté sous le texte (pour la demande d&apos;avis : le lien d&apos;avis, s&apos;il est
+                rempli). Variables remplacées à l&apos;envoi : {PLACEHOLDERS.map((p) => `{${p.key}}`).join(" ")}.
               </p>
-              <GuestPageLang
-                propertyId={current.id}
-                fr={{ emailSubject: current.emailSubject, emailBody: current.emailBody }}
-                tr={trValues(current.translations)}
-                deepl={!!deeplInfo.source}
-                translateAll={false}
-                labels={[
-                  { key: "emailSubject", label: "Objet", rows: 1 },
-                  { key: "emailBody", label: "Texte", rows: 10 },
-                ]}
-                intro="E-mail envoyé aux clients qui lisent leur page dans cette langue. Gardez les variables entre accolades telles quelles. Vide : texte par défaut de l'app dans cette langue."
-                emptyNote="Texte par défaut de l'app, déjà traduit en anglais et en néerlandais. Si vous modifiez le français, traduisez-le ensuite ici."
-              >
-                <form action={saveEmailTemplate} className="space-y-3">
-                  <input type="hidden" name="propertyId" value={current.id} />
-                  <Field label="Objet">
-                    <input name="emailSubject" maxLength={250} defaultValue={current.emailSubject || DEFAULT_WELCOME.fr.emailSubject} className="input" />
-                  </Field>
-                  <Field label="Texte">
-                    <textarea name="emailBody" rows={10} maxLength={8000} defaultValue={current.emailBody || DEFAULT_WELCOME.fr.emailBody} className="input" />
-                  </Field>
-                  <div className="flex flex-wrap gap-2">
-                    <button name="op" value="enregistrer" className="btn-primary">Enregistrer le texte</button>
-                    {(current.emailSubject || current.emailBody) && (
-                      <button name="op" value="defaut" className="btn-secondary">Revenir au texte par défaut</button>
-                    )}
-                  </div>
-                </form>
-              </GuestPageLang>
+              {EMAIL_KINDS.map((k) => {
+                const def = KINDS[k];
+                const subject = current[def.subjectField];
+                const body = current[def.bodyField];
+                return (
+                  <details key={k} id={`email-${k}`} open={openTpl === k} className="scroll-mt-4 rounded-lg border border-stone-200">
+                    <summary className="flex cursor-pointer flex-wrap items-center justify-between gap-2 px-3 py-2">
+                      <span className="font-medium">{def.label}</span>
+                      <span className="text-xs text-stone-500">
+                        {subject || body ? "Texte personnalisé" : "Texte par défaut"} · part {def.when}
+                      </span>
+                    </summary>
+                    <div className="space-y-3 border-t border-stone-100 p-3">
+                      <span className="flex gap-1 text-sm">
+                        Aperçu :
+                        {(["fr", "en", "nl"] as const).map((l) => (
+                          <a
+                            key={l}
+                            href={`/proprio/parametres/apercu-email?logement=${current.id}&type=${k}&lang=${l}`}
+                            target="_blank"
+                            rel="noreferrer"
+                            className="text-teal-700 hover:underline"
+                          >
+                            {l.toUpperCase()}
+                          </a>
+                        ))}
+                      </span>
+                      <GuestPageLang
+                        propertyId={current.id}
+                        fr={{ [def.subjectField]: subject, [def.bodyField]: body }}
+                        tr={trValues(current.translations)}
+                        deepl={!!deeplInfo.source}
+                        translateAll={false}
+                        labels={[
+                          { key: def.subjectField, label: "Objet", rows: 1 },
+                          { key: def.bodyField, label: "Texte", rows: 10 },
+                        ]}
+                        intro="E-mail envoyé aux clients qui lisent leur page dans cette langue. Gardez les variables entre accolades telles quelles. Vide : texte par défaut de l'app dans cette langue."
+                        emptyNote="Texte par défaut de l'app, déjà traduit en anglais et en néerlandais. Si vous modifiez le français, traduisez-le ensuite ici."
+                      >
+                        <form action={saveEmailTemplate} className="space-y-3">
+                          <input type="hidden" name="propertyId" value={current.id} />
+                          <input type="hidden" name="kind" value={k} />
+                          <Field label="Objet">
+                            <input name="subject" maxLength={250} defaultValue={subject || def.defaults.fr.subject} className="input" />
+                          </Field>
+                          <Field label="Texte">
+                            <textarea name="body" rows={10} maxLength={8000} defaultValue={body || def.defaults.fr.body} className="input" />
+                          </Field>
+                          {k === "avis" && (
+                            <Field label="Lien pour laisser un avis" hint="Page d'avis Google, Airbnb, Booking… Bouton « Donner mon avis » de l'e-mail. Vide : pas de bouton.">
+                              <input name="reviewUrl" type="url" maxLength={500} defaultValue={current.reviewUrl} placeholder="https://g.page/r/…" className="input" />
+                            </Field>
+                          )}
+                          <div className="flex flex-wrap gap-2">
+                            <button name="op" value="enregistrer" className="btn-primary">Enregistrer le texte</button>
+                            {(subject || body) && (
+                              <button name="op" value="defaut" className="btn-secondary">Revenir au texte par défaut</button>
+                            )}
+                          </div>
+                        </form>
+                      </GuestPageLang>
+                    </div>
+                  </details>
+                );
+              })}
             </div>
 
-            <form action={sendTestEmail} className="flex flex-col gap-2 border-t border-stone-100 pt-4 sm:flex-row sm:items-end">
+            <form action={sendTestEmail} className="grid gap-2 border-t border-stone-100 pt-4 sm:grid-cols-[1fr_auto_auto_auto] sm:items-end">
               <input type="hidden" name="propertyId" value={current.id} />
               <Field label="E-mail d'essai à">
                 <input type="email" name="to" required placeholder="votre@adresse.be" className="input" />
+              </Field>
+              <Field label="Message">
+                <select name="kind" className="input">
+                  {EMAIL_KINDS.map((k) => (
+                    <option key={k} value={k}>{KINDS[k].label}</option>
+                  ))}
+                </select>
               </Field>
               <Field label="Langue">
                 <select name="lang" className="input">
@@ -310,7 +399,7 @@ export default async function SettingsPage({ searchParams }: PageProps<"/proprio
                   <option value="nl">Néerlandais</option>
                 </select>
               </Field>
-              <button className="btn-secondary whitespace-nowrap" disabled={!mailCfg.key}>Envoyer un essai</button>
+              <button className="btn-secondary whitespace-nowrap" disabled={!mailCfg.ready}>Envoyer un essai</button>
             </form>
           </Section>
         </>

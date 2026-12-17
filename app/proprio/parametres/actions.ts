@@ -9,11 +9,10 @@ import { RETENTION_CHOICES } from "@/lib/photo-retention";
 import { ACCESS_LIMIT_DAYS } from "@/lib/permissions";
 import { deeplTranslate } from "@/lib/deepl";
 import { seal } from "@/lib/secret-box";
-import { EMAIL_RE, FROM_RE, sendMail } from "@/lib/email/resend";
-import { appUrl, renderWelcome } from "@/lib/email/welcome";
-import { DEFAULT_WELCOME } from "@/lib/email/welcome-text";
+import { EMAIL_RE, FROM_RE, sendMail } from "@/lib/email/send";
+import { appUrl, renderGuestEmail, sampleStay } from "@/lib/email/guest-email";
+import { isEmailKind, KINDS } from "@/lib/email/kinds";
 import { isLang, type Lang } from "@/lib/guest/i18n";
-import { addDays, todayUTC } from "@/lib/dates";
 
 function days(fd: FormData, key: string) {
   const n = Math.round(Number(fd.get(key)));
@@ -119,64 +118,91 @@ export async function saveDeeplKey(fd: FormData) {
   back(`${saved || "ok=deepl-test&"}essai=${encodeURIComponent(result ?? "")}`);
 }
 
-/** E-mails aux clients : clé Resend (chiffrée), adresse d'expédition, envoi automatique. */
+/** E-mails aux clients : fournisseur (SMTP ou Resend), secrets chiffrés, expéditeur, envois automatiques. */
 export async function saveEmailSettings(fd: FormData) {
   await requireOwner();
   const back = (q: string) => redirect(`/proprio/parametres?${q}#emails`);
+  const off = { emailAuto: false, emailReminder: false, emailDeparture: false, emailReview: false };
   if (fd.get("op") === "supprimer-cle") {
-    await prisma.appSettings.upsert({ where: { id: 1 }, create: { id: 1, resendKey: null, emailAuto: false }, update: { resendKey: null, emailAuto: false } });
+    await prisma.appSettings.upsert({ where: { id: 1 }, create: { id: 1, resendKey: null, ...off }, update: { resendKey: null, ...off } });
     back("ok=email-cle-supprimee");
   }
+  if (fd.get("op") === "supprimer-smtp") {
+    await prisma.appSettings.upsert({ where: { id: 1 }, create: { id: 1, smtpPass: null, ...off }, update: { smtpPass: null, ...off } });
+    back("ok=email-smtp-supprime");
+  }
+  const err = (m: string) => back(`email=erreur&msg=${encodeURIComponent(m)}`);
+  const provider = fd.get("emailProvider") === "smtp" ? "smtp" : "resend";
   const key = String(fd.get("resendKey") ?? "").trim().slice(0, 200);
   const from = String(fd.get("emailFrom") ?? "").replace(/\s+/g, " ").trim().slice(0, 200);
-  if (key && !/^re_[A-Za-z0-9_-]{10,}$/.test(key)) back(`email=erreur&msg=${encodeURIComponent("Une clé Resend commence par « re_ ».")}`);
-  if (from && !FROM_RE.test(from)) {
-    back(`email=erreur&msg=${encodeURIComponent("Expéditeur invalide. Exemple : Villa des Pins <sejour@mondomaine.be>")}`);
-  }
-  const data = { emailFrom: from, emailAuto: fd.get("emailAuto") === "on", ...(key ? { resendKey: seal(key) } : {}) };
+  const host = String(fd.get("smtpHost") ?? "").trim().toLowerCase().slice(0, 200);
+  const port = Math.round(Number(fd.get("smtpPort") || 465));
+  const user = String(fd.get("smtpUser") ?? "").trim().slice(0, 200);
+  const pass = String(fd.get("smtpPass") ?? "").slice(0, 300);
+  if (key && !/^re_[A-Za-z0-9_-]{10,}$/.test(key)) err("Une clé Resend commence par « re_ ».");
+  if (from && !FROM_RE.test(from)) err("Expéditeur invalide. Exemple : Villa des Pins <sejour@mondomaine.be>");
+  if (host && !/^[a-z0-9.-]+\.[a-z]{2,}$/.test(host)) err("Serveur SMTP invalide. Exemple : mail.mondomaine.be");
+  if (![465, 587, 25, 2525].includes(port)) err("Port SMTP : 465 (SSL/TLS) ou 587 (STARTTLS).");
+  const data = {
+    emailProvider: provider,
+    emailFrom: from,
+    smtpHost: host,
+    smtpPort: port,
+    smtpUser: user,
+    emailAuto: fd.get("emailAuto") === "on",
+    emailReminder: fd.get("emailReminder") === "on",
+    emailDeparture: fd.get("emailDeparture") === "on",
+    emailReview: fd.get("emailReview") === "on",
+    ...(key ? { resendKey: seal(key) } : {}),
+    ...(pass ? { smtpPass: seal(pass) } : {}),
+  };
   await prisma.appSettings.upsert({ where: { id: 1 }, create: { id: 1, ...data }, update: data });
   revalidatePath("/proprio", "layout");
   back("ok=emails");
 }
 
-/** Modèle de l'e-mail d'accueil d'un logement (français ; EN/NL via les traductions). Vide = texte par défaut. */
+/** Modèle d'un e-mail d'un logement (français ; EN/NL via les traductions). Vide = texte par défaut. */
 export async function saveEmailTemplate(fd: FormData) {
   await requireOwner();
   const propertyId = Math.round(Number(fd.get("propertyId")));
-  if (!propertyId) return;
+  const kind = fd.get("kind");
+  if (!propertyId || !isEmailKind(kind)) return;
+  const def = KINDS[kind];
   const norm = (s: string) => s.replace(/\r\n/g, "\n").trim();
-  let subject = norm(String(fd.get("emailSubject") ?? "")).replace(/\s+/g, " ").slice(0, 250);
-  let body = norm(String(fd.get("emailBody") ?? "")).slice(0, 8000);
-  if (fd.get("op") === "defaut" || (subject === DEFAULT_WELCOME.fr.emailSubject && body === DEFAULT_WELCOME.fr.emailBody)) {
+  let subject = norm(String(fd.get("subject") ?? "")).replace(/\s+/g, " ").slice(0, 250);
+  let body = norm(String(fd.get("body") ?? "")).slice(0, 8000);
+  if (fd.get("op") === "defaut") {
     subject = "";
     body = "";
   }
-  if (subject === DEFAULT_WELCOME.fr.emailSubject) subject = "";
-  if (body === DEFAULT_WELCOME.fr.emailBody) body = "";
-  await prisma.property.update({ where: { id: propertyId }, data: { emailSubject: subject, emailBody: body } });
+  if (subject === def.defaults.fr.subject) subject = "";
+  if (body === def.defaults.fr.body) body = "";
+  const data: Record<string, string> = { [def.subjectField]: subject, [def.bodyField]: body };
+  if (kind === "avis") {
+    const url = String(fd.get("reviewUrl") ?? "").trim().slice(0, 500);
+    if (url && !/^https?:\/\/\S+$/i.test(url)) {
+      redirect(`/proprio/parametres?logement=${propertyId}&type=${kind}&email=erreur&msg=${encodeURIComponent("Le lien d'avis doit commencer par https://")}#email-${kind}`);
+    }
+    data.reviewUrl = url;
+  }
+  await prisma.property.update({ where: { id: propertyId }, data });
   revalidatePath("/proprio", "layout");
-  redirect(`/proprio/parametres?logement=${propertyId}&ok=email-modele#emails`);
+  redirect(`/proprio/parametres?logement=${propertyId}&ok=email-modele&type=${kind}#email-${kind}`);
 }
 
-/** E-mail d'essai : le modèle du logement avec un séjour fictif, envoyé à l'adresse tapée. */
+/** E-mail d'essai : un modèle du logement avec un séjour fictif, envoyé à l'adresse tapée. */
 export async function sendTestEmail(fd: FormData) {
   await requireOwner();
   const propertyId = Math.round(Number(fd.get("propertyId")));
   const to = String(fd.get("to") ?? "").trim().slice(0, 200);
   const lang = isLang(fd.get("lang")) ? (fd.get("lang") as Lang) : "fr";
+  const kindParam = fd.get("kind");
+  const kind = isEmailKind(kindParam) ? kindParam : "bienvenue";
   const back = (q: string) => redirect(`/proprio/parametres?logement=${propertyId}&${q}#emails`);
   if (!EMAIL_RE.test(to)) back(`email=erreur&msg=${encodeURIComponent("Adresse d'essai invalide.")}`);
   const property = await prisma.property.findUnique({ where: { id: propertyId } });
   if (!property) return;
-  const today = todayUTC();
-  const fake = {
-    checkIn: addDays(today, property.guestDaysBefore),
-    checkOut: addDays(today, property.guestDaysBefore + 3),
-    accessToken: "exemple",
-    client: { firstName: "Camille", lastName: "Exemple", email: to, language: lang },
-    property,
-  };
-  const mail = renderWelcome(fake, `${await appUrl()}/apercu/${property.id}`, lang);
+  const mail = renderGuestEmail(kind, sampleStay(property, kind, to, lang), `${await appUrl()}/apercu/${property.id}`, lang);
   const res = await sendMail({ to, ...mail, subject: `[Essai] ${mail.subject}`, replyTo: property.contactEmail || undefined });
   if (!res.ok) back(`email=erreur&msg=${encodeURIComponent(res.error)}`);
   back(`ok=email-essai&a=${encodeURIComponent(to)}`);

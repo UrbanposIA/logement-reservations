@@ -1,0 +1,26 @@
+-- Messages programmés au client (veille de l'arrivée, jour du départ, avis) et envoi SMTP (17/12).
+ALTER TABLE "Property"
+  ADD COLUMN IF NOT EXISTS "reminderSubject" TEXT NOT NULL DEFAULT '',
+  ADD COLUMN IF NOT EXISTS "reminderBody" TEXT NOT NULL DEFAULT '',
+  ADD COLUMN IF NOT EXISTS "departureSubject" TEXT NOT NULL DEFAULT '',
+  ADD COLUMN IF NOT EXISTS "departureBody" TEXT NOT NULL DEFAULT '',
+  ADD COLUMN IF NOT EXISTS "reviewSubject" TEXT NOT NULL DEFAULT '',
+  ADD COLUMN IF NOT EXISTS "reviewBody" TEXT NOT NULL DEFAULT '',
+  ADD COLUMN IF NOT EXISTS "reviewUrl" TEXT NOT NULL DEFAULT '';
+
+ALTER TABLE "AppSettings"
+  ADD COLUMN IF NOT EXISTS "emailReminder" BOOLEAN NOT NULL DEFAULT false,
+  ADD COLUMN IF NOT EXISTS "emailDeparture" BOOLEAN NOT NULL DEFAULT false,
+  ADD COLUMN IF NOT EXISTS "emailReview" BOOLEAN NOT NULL DEFAULT false,
+  ADD COLUMN IF NOT EXISTS "emailProvider" TEXT NOT NULL DEFAULT 'resend',
+  ADD COLUMN IF NOT EXISTS "smtpHost" TEXT NOT NULL DEFAULT '',
+  ADD COLUMN IF NOT EXISTS "smtpPort" INTEGER NOT NULL DEFAULT 465,
+  ADD COLUMN IF NOT EXISTS "smtpUser" TEXT NOT NULL DEFAULT '',
+  ADD COLUMN IF NOT EXISTS "smtpPass" TEXT;
+
+ALTER TABLE "Reservation"
+  ADD COLUMN IF NOT EXISTS "reminderEmailAt" TIMESTAMP(3),
+  ADD COLUMN IF NOT EXISTS "departureEmailAt" TIMESTAMP(3),
+  ADD COLUMN IF NOT EXISTS "reviewEmailAt" TIMESTAMP(3);
+
+-- RLS déjà active sur ces tables (aucune nouvelle table).

@@ -25,11 +25,11 @@ export function Section({
       const target = window.location.hash.slice(1);
       if (!target) return;
       const el = document.getElementById(target);
-      const details = el?.closest("details");
-      if (details && details.id === id) {
-        details.open = true;
-        el!.scrollIntoView({ block: "start" });
-      }
+      const section = document.getElementById(id);
+      if (!el || !section || !section.contains(el)) return;
+      // Ouvre la section et les blocs repliés intermédiaires (ex. un modèle d'e-mail #email-avis).
+      for (let d = el.closest("details"); d && section.contains(d); d = d.parentElement?.closest("details") ?? null) d.open = true;
+      el.scrollIntoView({ block: "start" });
     }
     openFromHash();
     window.addEventListener("hashchange", openFromHash);
