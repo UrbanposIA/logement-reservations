@@ -8,6 +8,7 @@ import { countExpiredPhotos, RETENTION_CHOICES } from "@/lib/photo-retention";
 import { photoUrl } from "@/lib/storage";
 import PropertySwitcher from "../PropertySwitcher";
 import { LogoPicker } from "./LogoPicker";
+import { Section } from "./Section";
 import { PhoneSetup } from "@/components/pwa/PhoneSetup";
 import { vapidPublicKey } from "@/lib/push";
 import { deeplKeyInfo } from "@/lib/deepl";
@@ -41,6 +42,9 @@ export default async function SettingsPage({ searchParams }: PageProps<"/proprio
   const expired = settings.photoRetentionMonths ? await countExpiredPhotos(settings.photoRetentionMonths) : 0;
   const logoUrl = current?.logoKey ? await photoUrl(current.logoKey).catch(() => null) : null;
   const okText = typeof ok === "string" ? OK_TEXT[ok] : undefined;
+  // Section ouverte au chargement : celle qu'on vient d'enregistrer.
+  const openKey =
+    typeof deepl === "string" || typeof essai === "string" || (typeof ok === "string" && ok.startsWith("deepl")) ? "traduction" : ok;
   const forName = all.length > 1 && current ? ` pour ${current.name}` : "";
 
   return (
@@ -57,9 +61,8 @@ export default async function SettingsPage({ searchParams }: PageProps<"/proprio
         <>
           <PropertySwitcher all={all} currentId={current.id} href={(id) => `/proprio/parametres?logement=${id}`} />
 
-          <section className="card space-y-4">
+          <Section id="page-client" title={`Page client${forName}`} summary="Logo, langue, horaires, contact, urgence, caution" open={openKey === "page"}>
             <div className="flex flex-wrap items-start justify-between gap-2">
-              <h2 className="font-semibold">Page client{forName}</h2>
               <a href={`/apercu/${current.id}`} target="_blank" rel="noreferrer" className="btn-secondary px-3 py-1.5 text-sm">
                 Aperçu client ↗
               </a>
@@ -152,11 +155,10 @@ export default async function SettingsPage({ searchParams }: PageProps<"/proprio
                 <button className="btn-primary">Enregistrer la page client</button>
               </div>
             </form>
-          </section>
+          </Section>
 
-          <section className="card space-y-4">
+          <Section id="lien" title={`Lien du client${forName}`} summary={`Ouvert ${current.guestDaysBefore} j avant l'arrivée, jusqu'à ${current.guestDaysAfter} j après le départ`} open={openKey === "lien"}>
             <div>
-              <h2 className="font-semibold">Lien du client{forName}</h2>
               <p className="mt-1 text-sm text-stone-600">
                 Période pendant laquelle le client peut ouvrir sa page. En dehors de ces dates, il voit seulement un message
                 d&apos;attente. Vous, vous pouvez toujours ouvrir l&apos;aperçu depuis une réservation.
@@ -174,15 +176,14 @@ export default async function SettingsPage({ searchParams }: PageProps<"/proprio
               </div>
               <button className="btn-primary">Enregistrer</button>
             </form>
-          </section>
+          </Section>
         </>
       ) : (
         <p className="card text-sm text-stone-500">Ajoutez d&apos;abord un logement pour régler la page client.</p>
       )}
 
-      <section className="card space-y-4">
+      <Section id="droits" title="Droits de l'équipe ménage" summary={`${perms.length} droit${perms.length > 1 ? "s" : ""} sur ${CLEANER_PERMISSIONS.length}`} open={openKey === "droits"}>
         <div>
-          <h2 className="font-semibold">Droits de l&apos;équipe ménage</h2>
           <p className="mt-1 text-sm text-stone-600">
             Ce que les comptes ménage peuvent voir ou faire. Le réglage vaut pour tous les comptes ménage ({cleanerCount} actif
             {cleanerCount > 1 ? "s" : ""}, à gérer dans{" "}
@@ -200,11 +201,10 @@ export default async function SettingsPage({ searchParams }: PageProps<"/proprio
           </ul>
           <button className="btn-primary">Enregistrer les droits</button>
         </form>
-      </section>
+      </Section>
 
-      <section id="traduction" className="card scroll-mt-4 space-y-4">
+      <Section id="traduction" title="Traduction automatique (DeepL)" summary={deeplInfo.source ? "Clé enregistrée" : "Aucune clé"} open={openKey === "traduction"}>
         <div>
-          <h2 className="font-semibold">Traduction automatique (DeepL)</h2>
           <p className="mt-1 text-sm text-stone-600">
             Pour le bouton « Traduire » de la page <Link href="/proprio/traductions" className="text-teal-700 hover:underline">Traductions</Link>.
             Créez une clé gratuite « API Free » sur{" "}
@@ -235,11 +235,10 @@ export default async function SettingsPage({ searchParams }: PageProps<"/proprio
             <button name="op" value="supprimer" className="btn-secondary whitespace-nowrap text-red-700">Supprimer</button>
           )}
         </form>
-      </section>
+      </Section>
 
-      <section id="notifications" className="card scroll-mt-4 space-y-4">
+      <Section id="notifications" title="Notifications" summary="Pastilles, encadré « À traiter », alertes sur téléphone" open={openKey === "notifications"}>
         <div>
-          <h2 className="font-semibold">Notifications</h2>
           <p className="mt-1 text-sm text-stone-600">
             Ce qui vous est signalé : pastille rouge dans le menu, encadré « À traiter » sur le calendrier et, si
             vous les activez ci-dessous, alertes sur votre téléphone. Pas d&apos;e-mail.
@@ -264,11 +263,10 @@ export default async function SettingsPage({ searchParams }: PageProps<"/proprio
           </div>
           <PhoneSetup vapidKey={vapidPublicKey()} devices={devices} />
         </div>
-      </section>
+      </Section>
 
-      <section id="photos" className="card scroll-mt-4 space-y-4">
+      <Section id="photos" title="Conservation des photos" summary={settings.photoRetentionMonths ? `Supprimées ${settings.photoRetentionMonths < 12 ? `${settings.photoRetentionMonths} mois` : `${settings.photoRetentionMonths / 12} an${settings.photoRetentionMonths > 12 ? "s" : ""}`} après le départ` : "Gardées pour toujours"} open={openKey === "photos"}>
         <div>
-          <h2 className="font-semibold">Conservation des photos</h2>
           <p className="mt-1 text-sm text-stone-600">
             Photos prises pendant les états des lieux (entrée, sortie, problèmes signalés). Passé ce délai après le départ, elles sont
             supprimées chaque nuit, définitivement. Le texte des états des lieux et les signatures sont gardés. {photoCount} photo
@@ -294,7 +292,7 @@ export default async function SettingsPage({ searchParams }: PageProps<"/proprio
             supprimée{expired > 1 ? "s" : ""} la nuit prochaine.
           </p>
         )}
-      </section>
+      </Section>
     </div>
   );
 }
