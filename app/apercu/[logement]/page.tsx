@@ -6,6 +6,7 @@ import { prisma } from "@/lib/db";
 import { requireOwner } from "@/lib/auth";
 import { addDays, todayUTC } from "@/lib/dates";
 import { getGuestData } from "@/lib/guest/data";
+import { stayExtras } from "@/lib/guest/extras";
 import { guestLang } from "@/lib/guest/i18n";
 import { photoUrl } from "@/lib/storage";
 import { GuestShell, GuestView } from "@/components/guest/GuestView";
@@ -46,6 +47,20 @@ export default async function GuestPreviewPage({ params, searchParams }: PagePro
         checkOut={addDays(today, 7)}
         data={await getGuestData({ id: 0, propertyId: property.id })}
         readOnly
+        extras={stayExtras({
+          accessCode: "",
+          checkIn: today,
+          checkOut: addDays(today, 7),
+          status: "confirmee",
+          arrivalTime: "",
+          guestCount: null,
+          vehiclePlate: "",
+          guestRequests: "",
+          preArrivalAt: null,
+          adults: 2,
+          children: 0,
+          property,
+        }, true)}
       />
     </GuestShell>
   );

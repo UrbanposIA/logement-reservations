@@ -10,6 +10,8 @@ import { baseUrl } from "@/lib/url";
 import { deleteReservation, regenerateAccessToken } from "../../actions";
 import CopyButton from "../../CopyButton";
 import ConfirmButton from "../../ConfirmButton";
+import { accessCodeFrom, accessCodeOf } from "@/lib/access-code";
+import { PaymentsPanel } from "./PaymentsPanel";
 import { OwnerReservationPanel } from "@/components/guest/OwnerReservationPanel";
 
 export const metadata = { title: "Réservation" };
@@ -26,11 +28,11 @@ export default async function ReservationPage({
   searchParams,
 }: {
   params: Promise<{ id: string }>;
-  searchParams: Promise<{ lien?: string }>;
+  searchParams: Promise<{ lien?: string; paiement?: string }>;
 }) {
   await requireOwner();
   const id = Number((await params).id);
-  const { lien } = await searchParams;
+  const { lien, paiement } = await searchParams;
   const r = Number.isInteger(id) ? await prisma.reservation.findUnique({ where: { id }, include: { client: true, property: true } }) : null;
   if (!r) notFound();
 
@@ -38,6 +40,8 @@ export default async function ReservationPage({
   const state = accessState(r);
   const { opensAt, closesAt } = accessWindow(r);
   const n = nights(r.checkIn, r.checkOut);
+  const code = accessCodeOf(r);
+  const codeFrom = accessCodeFrom(r);
 
   return (
     <div className="mx-auto max-w-3xl space-y-5">
@@ -94,8 +98,15 @@ export default async function ReservationPage({
                 </dd>
               </div>
             )}
-            {r.property.depositAmount && <div><dt className="inline text-stone-500">Caution : </dt><dd className="inline">{r.property.depositAmount}</dd></div>}
-            {r.price && <div><dt className="inline text-stone-500">Prix : </dt><dd className="inline">{r.price}</dd></div>}
+            {code && (
+              <div>
+                <dt className="inline text-stone-500">Code d&apos;accès : </dt>
+                <dd className="inline">
+                  {code}
+                  <span className="text-stone-500"> ({r.accessCode ? "propre à ce séjour" : "du logement"}, visible par le client dès le {formatDayLong(codeFrom)})</span>
+                </dd>
+              </div>
+            )}
             <div><dt className="inline text-stone-500">Créée le : </dt><dd className="inline">{formatDateTime(r.createdAt)}</dd></div>
           </dl>
           {r.notes && <p className="mt-3 whitespace-pre-wrap rounded-lg bg-stone-50 p-3 text-stone-700">{r.notes}</p>}
@@ -109,6 +120,29 @@ export default async function ReservationPage({
           </div>
         </div>
       </section>
+
+      <section className="card text-sm">
+        <h2 className="mb-2 font-semibold">Avant l&apos;arrivée</h2>
+        {r.preArrivalAt ? (
+          <>
+            <dl className="grid gap-x-6 gap-y-1 text-stone-700 sm:grid-cols-2">
+              {r.arrivalTime && <div><dt className="inline text-stone-500">Heure d&apos;arrivée prévue : </dt><dd className="inline font-medium">{r.arrivalTime}</dd></div>}
+              {r.guestCount != null && <div><dt className="inline text-stone-500">Personnes : </dt><dd className="inline">{r.guestCount}</dd></div>}
+              {r.vehiclePlate && <div><dt className="inline text-stone-500">Véhicule : </dt><dd className="inline font-mono">{r.vehiclePlate}</dd></div>}
+            </dl>
+            {r.guestRequests && <p className="mt-2 whitespace-pre-wrap rounded-lg bg-stone-50 p-3 text-stone-700">{r.guestRequests}</p>}
+            <p className="mt-2 text-xs text-stone-500">Rempli par le client le {formatDateTime(r.preArrivalAt)}.</p>
+          </>
+        ) : (
+          <p className="text-stone-500">
+            Le client n&apos;a pas encore rempli le petit formulaire de sa page (heure d&apos;arrivée, nombre de personnes, véhicule, demandes).
+          </p>
+        )}
+      </section>
+
+      <Suspense fallback={<div className="card text-sm text-stone-500">Chargement des paiements…</div>}>
+        <PaymentsPanel r={r} error={paiement === "erreur"} />
+      </Suspense>
 
       <Suspense fallback={<div className="card text-sm text-stone-500">Chargement de l&apos;état des lieux et des messages…</div>}>
         <OwnerReservationPanel reservationId={r.id} />

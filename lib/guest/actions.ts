@@ -8,6 +8,7 @@ import { prisma } from "@/lib/db";
 import { notify, shorten } from "@/lib/push";
 import { clientName } from "@/lib/format";
 import { findReservationByToken } from "@/lib/access";
+import { todayUTC } from "@/lib/dates";
 import { saveSignature, signatureError } from "@/lib/signature";
 import {
   addPhotoFor,
@@ -130,4 +131,40 @@ export async function markOwnerRepliesRead(token: string): Promise<void> {
     where: { reservationId: r.id, fromOwner: true, readAt: null },
     data: { readAt: new Date() },
   });
+}
+
+export type PreArrivalInput = { arrivalTime: string; guestCount: string; vehiclePlate: string; guestRequests: string };
+
+/** Petit formulaire « avant l'arrivée » : modifiable jusqu'à la fin du jour d'arrivée. */
+export async function savePreArrival(token: string, input: PreArrivalInput): Promise<Result> {
+  const r = await openReservation(token);
+  if (!r) return CLOSED;
+  if (todayUTC() > r.checkIn) return { ok: false, error: "Ce formulaire n'est plus modifiable." };
+
+  const arrivalTime = String(input.arrivalTime ?? "").trim();
+  if (arrivalTime && !/^([01]\d|2[0-3]):[0-5]\d$/.test(arrivalTime)) return { ok: false, error: "time" };
+  const rawCount = String(input.guestCount ?? "").trim();
+  const guestCount = rawCount ? Number.parseInt(rawCount, 10) : null;
+  if (guestCount != null && !(guestCount >= 1 && guestCount <= 50)) return { ok: false, error: "guests" };
+
+  const first = !r.preArrivalAt;
+  await prisma.reservation.update({
+    where: { id: r.id },
+    data: {
+      arrivalTime,
+      guestCount,
+      vehiclePlate: String(input.vehiclePlate ?? "").trim().toUpperCase().slice(0, 20),
+      guestRequests: String(input.guestRequests ?? "").trim().slice(0, 2000),
+      preArrivalAt: new Date(),
+    },
+  });
+  notify("messages", {
+    title: `${first ? "Arrivée prévue" : "Arrivée mise à jour"} : ${clientName(r.client)}`,
+    body: [arrivalTime && `vers ${arrivalTime}`, guestCount && `${guestCount} pers.`].filter(Boolean).join(", ") || "Formulaire avant l'arrivée rempli.",
+    url: `/proprio/reservations/${r.id}`,
+    tag: `arrivee-${r.id}`,
+  });
+  revalidatePath(`/s/${token}`);
+  revalidatePath(`/proprio/reservations/${r.id}`);
+  return { ok: true };
 }

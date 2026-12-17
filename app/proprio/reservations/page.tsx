@@ -2,6 +2,7 @@ import Link from "next/link";
 import { prisma } from "@/lib/db";
 import { requireOwner } from "@/lib/auth";
 import { formatDayShort, nights, todayUTC } from "@/lib/dates";
+import { euros, moneySummary } from "@/lib/money";
 import { clientName, guests, STATUS_BADGE, STATUS_LABEL } from "@/lib/format";
 
 export const metadata = { title: "Réservations" };
@@ -12,7 +13,7 @@ export default async function ReservationsPage({ searchParams }: { searchParams:
   const today = todayUTC();
   const list = await prisma.reservation.findMany({
     where: past ? { checkOut: { lt: today } } : { checkOut: { gte: today } },
-    include: { client: true, property: true },
+    include: { client: true, property: true, payments: { select: { kind: true, amountCents: true } } },
     orderBy: { checkIn: past ? "desc" : "asc" },
     take: 200,
   });
@@ -34,7 +35,7 @@ export default async function ReservationsPage({ searchParams }: { searchParams:
         ) : (
           <table className="w-full text-left text-sm">
             <thead className="border-b border-stone-200 text-xs text-stone-500">
-              <tr><th className="px-4 py-2 font-medium">Client</th><th className="px-4 py-2 font-medium">Dates</th><th className="px-4 py-2 font-medium">Personnes</th><th className="px-4 py-2 font-medium">Statut</th></tr>
+              <tr><th className="px-4 py-2 font-medium">Client</th><th className="px-4 py-2 font-medium">Dates</th><th className="px-4 py-2 font-medium">Personnes</th><th className="px-4 py-2 font-medium">Paiement</th><th className="px-4 py-2 font-medium">Statut</th></tr>
             </thead>
             <tbody>
               {list.map((r) => (
@@ -42,6 +43,7 @@ export default async function ReservationsPage({ searchParams }: { searchParams:
                   <td className="px-4 py-2.5"><Link href={`/proprio/reservations/${r.id}`} className="font-medium text-teal-800 hover:underline">{clientName(r.client)}</Link>{multi && <div className="text-xs text-stone-500">{r.property.name}</div>}</td>
                   <td className="whitespace-nowrap px-4 py-2.5">{formatDayShort(r.checkIn)} → {formatDayShort(r.checkOut)} <span className="text-stone-400">({nights(r.checkIn, r.checkOut)} n.)</span></td>
                   <td className="px-4 py-2.5 text-stone-600">{guests(r)}</td>
+                  <td className="whitespace-nowrap px-4 py-2.5"><PayBadge r={r} /></td>
                   <td className="px-4 py-2.5"><span className={`rounded-full px-2 py-0.5 text-xs ring-1 ${STATUS_BADGE[r.status]}`}>{STATUS_LABEL[r.status]}</span></td>
                 </tr>
               ))}
@@ -51,4 +53,13 @@ export default async function ReservationsPage({ searchParams }: { searchParams:
       </div>
     </div>
   );
+}
+
+function PayBadge({ r }: { r: Parameters<typeof moneySummary>[0] & { status: string; payments: { kind: string; amountCents: number }[]; property: { depositAmount: string } } }) {
+  if (r.status === "annulee") return null;
+  const m = moneySummary(r, r.payments, r.property.depositAmount);
+  if (m.due == null) return <span className="text-xs text-stone-400">montant à indiquer</span>;
+  const deposit = m.depositState === "recue" ? <span className="ml-1 text-xs text-amber-700">· caution en dépôt</span> : null;
+  if (m.due <= 0) return <span className="text-xs text-emerald-700">Payé{deposit}</span>;
+  return <span className="text-xs text-rose-700">Reste {euros(m.due, true)}{deposit}</span>;
 }

@@ -24,7 +24,7 @@ export default async function NewReservationPage({ searchParams }: { searchParam
   return (
     <div className="mx-auto max-w-3xl">
       <h1 className="mb-5 text-2xl font-semibold">Nouvelle réservation</h1>
-      <ReservationForm clients={clients} properties={all.map((p) => ({ id: p.id, label: p.name }))} initial={initial} />
+      <ReservationForm clients={clients} properties={all.map((p) => ({ id: p.id, label: p.name }))} initial={initial} depositHint={current?.depositAmount} />
     </div>
   );
 }
