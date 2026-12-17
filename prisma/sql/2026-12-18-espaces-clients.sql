@@ -122,6 +122,13 @@ $$;
 
 REVOKE ALL ON FUNCTION guest_org(TEXT) FROM PUBLIC;
 REVOKE ALL ON FUNCTION session_org(TEXT) FROM PUBLIC;
+-- Supabase donne par défaut ces fonctions à anon/authenticated (API publique) : on retire.
+DO $$ BEGIN
+  IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'anon') THEN
+    REVOKE ALL ON FUNCTION guest_org(TEXT) FROM anon, authenticated;
+    REVOKE ALL ON FUNCTION session_org(TEXT) FROM anon, authenticated;
+  END IF;
+END $$;
 GRANT EXECUTE ON FUNCTION guest_org(TEXT) TO casaraku_app;
 GRANT EXECUTE ON FUNCTION session_org(TEXT) TO casaraku_app;
 
