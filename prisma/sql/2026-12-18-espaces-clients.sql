@@ -39,8 +39,10 @@ SELECT 1, COALESCE((SELECT "name" FROM "Property" ORDER BY "id" LIMIT 1), 'Mon e
 WHERE NOT EXISTS (SELECT 1 FROM "Organization" WHERE "id" = 1);
 SELECT setval(pg_get_serial_sequence('"Organization"', 'id'), GREATEST((SELECT MAX("id") FROM "Organization"), 1));
 
+-- Comptes existants sans espace → espace 1 (rejouable sans toucher aux autres espaces).
 INSERT INTO "Membership" ("organizationId", "userId", "role")
 SELECT 1, u."id", u."role" FROM "User" u
+WHERE NOT EXISTS (SELECT 1 FROM "Membership" m WHERE m."userId" = u."id")
 ON CONFLICT ("organizationId", "userId") DO NOTHING;
 
 -- Espace choisi à la connexion.
