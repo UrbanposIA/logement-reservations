@@ -15,6 +15,7 @@ datasource db {
 // Un logement. Une seule maison pour l'instant, mais tout est rattaché à un logement.
 model Property {
   id                   Int                 @id @default(autoincrement())
+  organizationId Int @default(dbgenerated("(NULLIF(current_setting('app.org_id'::text, true), ''::text))::integer")) // espace client (RLS)
   name                 String
   address              String              @default("")
   // Fenêtre du lien client : ouvert N jours avant l'arrivée, jusqu'à N jours après le départ (Paramètres).
@@ -63,11 +64,14 @@ model Property {
   anomalies            Anomaly[]
   // Versions anglaise et néerlandaise des textes montrés au client (lib/content-i18n.ts).
   translations         Json                @default("{}")
+
+  @@index([organizationId])
 }
 
 // Photo du logement, montrée en galerie sur la page client. key = clé de lib/storage.ts.
 model PropertyPhoto {
   id           Int      @id @default(autoincrement())
+  organizationId Int @default(dbgenerated("(NULLIF(current_setting('app.org_id'::text, true), ''::text))::integer")) // espace client (RLS)
   propertyId   Int
   property     Property @relation(fields: [propertyId], references: [id], onDelete: Cascade)
   key          String
@@ -78,12 +82,15 @@ model PropertyPhoto {
   translations Json     @default("{}")
 
   @@index([propertyId, order])
+
+  @@index([organizationId])
 }
 
 // Famille de l'inventaire (Vaisselle, Électroménager…), avec son ordre d'affichage.
 // Le nom est recopié dans InventoryItem.category, que lisent les pages d'état des lieux.
 model InventoryCategory {
   id           Int      @id @default(autoincrement())
+  organizationId Int @default(dbgenerated("(NULLIF(current_setting('app.org_id'::text, true), ''::text))::integer")) // espace client (RLS)
   propertyId   Int
   property     Property @relation(fields: [propertyId], references: [id], onDelete: Cascade)
   name         String
@@ -92,11 +99,14 @@ model InventoryCategory {
   translations Json     @default("{}")
 
   @@unique([propertyId, name])
+
+  @@index([organizationId])
 }
 
 // Réglages généraux (une seule ligne, id = 1). Page /proprio/parametres.
 model AppSettings {
-  id                   Int      @id @default(1)
+  id                   Int      @id @default(autoincrement())
+  organizationId Int @default(dbgenerated("(NULLIF(current_setting('app.org_id'::text, true), ''::text))::integer")) // espace client (RLS)
   // Ce que les comptes ménage peuvent voir ou faire (voir lib/settings.ts).
   cleanerPermissions   String[] @default(["sorties", "planning"])
   // Photos d'état des lieux supprimées N mois après le départ (null = gardées).
@@ -124,6 +134,8 @@ model AppSettings {
   // Mot de passe SMTP, chiffré par lib/secret-box.ts ; jamais renvoyé au navigateur.
   smtpPass             String?
   updatedAt            DateTime @updatedAt
+
+  @@unique([organizationId])
 }
 
 // Comptes avec connexion : propriétaire ou femme de ménage.
@@ -136,6 +148,7 @@ model User {
   active       Boolean   @default(true)
   createdAt    DateTime  @default(now())
   sessions     Session[]
+  memberships  Membership[]
 
   // Partie client : états des lieux de sortie faits par cette personne
   exitChecks        ExitCheck[]
@@ -155,6 +168,7 @@ model User {
 // Alertes sur le téléphone (notifications push Web) : un abonnement par appareil et par compte.
 model PushSubscription {
   id         Int       @id @default(autoincrement())
+  organizationId Int @default(dbgenerated("(NULLIF(current_setting('app.org_id'::text, true), ''::text))::integer")) // espace client (RLS)
   userId     Int
   user       User      @relation(fields: [userId], references: [id], onDelete: Cascade)
   endpoint   String    @unique
@@ -165,12 +179,15 @@ model PushSubscription {
   lastUsedAt DateTime?
 
   @@index([userId])
+
+  @@index([organizationId])
 }
 
 model Session {
   id        String   @id // token aléatoire (cookie)
   userId    Int
   user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  organizationId Int? // espace choisi à la connexion
   expiresAt DateTime
   createdAt DateTime @default(now())
 
@@ -179,6 +196,7 @@ model Session {
 
 model Client {
   id           Int           @id @default(autoincrement())
+  organizationId Int @default(dbgenerated("(NULLIF(current_setting('app.org_id'::text, true), ''::text))::integer")) // espace client (RLS)
   firstName    String        @default("")
   lastName     String
   email        String        @default("")
@@ -189,10 +207,13 @@ model Client {
   createdAt    DateTime      @default(now())
   updatedAt    DateTime      @updatedAt
   reservations Reservation[]
+
+  @@index([organizationId])
 }
 
 model Reservation {
   id             Int       @id @default(autoincrement())
+  organizationId Int @default(dbgenerated("(NULLIF(current_setting('app.org_id'::text, true), ''::text))::integer")) // espace client (RLS)
   propertyId     Int
   property       Property  @relation(fields: [propertyId], references: [id], onDelete: Restrict)
   clientId       Int
@@ -236,12 +257,15 @@ model Reservation {
 
   @@index([propertyId, checkIn, checkOut])
   @@index([clientId])
+
+  @@index([organizationId])
 }
 
 // Argent reçu ou rendu pour une réservation (acomptes, soldes, caution).
 // kind : acompte | solde | remboursement | caution_recue | caution_restituee | caution_retenue
 model Payment {
   id            Int         @id @default(autoincrement())
+  organizationId Int @default(dbgenerated("(NULLIF(current_setting('app.org_id'::text, true), ''::text))::integer")) // espace client (RLS)
   reservationId Int
   reservation   Reservation @relation(fields: [reservationId], references: [id], onDelete: Cascade)
   kind          String
@@ -253,6 +277,8 @@ model Payment {
 
   @@index([reservationId])
   @@index([date])
+
+  @@index([organizationId])
 }
 
 // ---------- Partie client ----------
@@ -263,6 +289,7 @@ model Payment {
 // icon : "i:nom" = icône de la bibliothèque (lib/icons), sinon emoji (anciennes sections).
 model HouseInfoSection {
   id           Int      @id @default(autoincrement())
+  organizationId Int @default(dbgenerated("(NULLIF(current_setting('app.org_id'::text, true), ''::text))::integer")) // espace client (RLS)
   propertyId   Int
   property     Property @relation(fields: [propertyId], references: [id], onDelete: Cascade)
   title        String
@@ -272,12 +299,15 @@ model HouseInfoSection {
   updatedAt    DateTime @updatedAt
   // Versions anglaise et néerlandaise des textes montrés au client (lib/content-i18n.ts).
   translations Json     @default("{}")
+
+  @@index([organizationId])
 }
 
 // Un élément de l'inventaire (état des lieux d'entrée).
 // On n'efface pas un élément déjà contrôlé : on passe active à false.
 model InventoryItem {
   id           Int               @id @default(autoincrement())
+  organizationId Int @default(dbgenerated("(NULLIF(current_setting('app.org_id'::text, true), ''::text))::integer")) // espace client (RLS)
   propertyId   Int
   property     Property          @relation(fields: [propertyId], references: [id], onDelete: Cascade)
   category     String // "Vaisselle", "Ustensiles", "Linge"...
@@ -292,11 +322,14 @@ model InventoryItem {
   anomalies    Anomaly[]
   // Versions anglaise et néerlandaise des textes montrés au client (lib/content-i18n.ts).
   translations Json              @default("{}")
+
+  @@index([organizationId])
 }
 
 // Ce que le client a constaté pour un élément, pendant son état des lieux.
 model InventoryCheck {
   id            Int           @id @default(autoincrement())
+  organizationId Int @default(dbgenerated("(NULLIF(current_setting('app.org_id'::text, true), ''::text))::integer")) // espace client (RLS)
   reservationId Int
   reservation   Reservation   @relation(fields: [reservationId], references: [id], onDelete: Cascade)
   itemId        Int
@@ -307,22 +340,28 @@ model InventoryCheck {
   updatedAt     DateTime      @updatedAt
 
   @@unique([reservationId, itemId])
+
+  @@index([organizationId])
 }
 
 // Validation finale de l'état des lieux par le client (verrouille la saisie).
 model InventorySubmission {
   id             Int         @id @default(autoincrement())
+  organizationId Int @default(dbgenerated("(NULLIF(current_setting('app.org_id'::text, true), ''::text))::integer")) // espace client (RLS)
   reservationId  Int         @unique
   reservation    Reservation @relation(fields: [reservationId], references: [id], onDelete: Cascade)
   signatureName  String
   signatureKey   String? // signature dessinée (image PNG, clé de lib/storage.ts)
   generalComment String?
   submittedAt    DateTime    @default(now())
+
+  @@index([organizationId])
 }
 
 // Question ou demande du client, et réponses du propriétaire.
 model GuestMessage {
   id            Int         @id @default(autoincrement())
+  organizationId Int @default(dbgenerated("(NULLIF(current_setting('app.org_id'::text, true), ''::text))::integer")) // espace client (RLS)
   reservationId Int
   reservation   Reservation @relation(fields: [reservationId], references: [id], onDelete: Cascade)
   body          String
@@ -331,11 +370,14 @@ model GuestMessage {
   createdAt     DateTime    @default(now())
 
   @@index([reservationId, createdAt])
+
+  @@index([organizationId])
 }
 
 // État des lieux de sortie : ce que la personne du ménage constate pour un élément.
 model ExitCheck {
   id            Int           @id @default(autoincrement())
+  organizationId Int @default(dbgenerated("(NULLIF(current_setting('app.org_id'::text, true), ''::text))::integer")) // espace client (RLS)
   reservationId Int
   reservation   Reservation   @relation(fields: [reservationId], references: [id], onDelete: Cascade)
   itemId        Int
@@ -348,11 +390,14 @@ model ExitCheck {
   updatedAt     DateTime      @updatedAt
 
   @@unique([reservationId, itemId])
+
+  @@index([organizationId])
 }
 
 // Validation de l'état des lieux de sortie (verrouille la saisie).
 model ExitSubmission {
   id             Int         @id @default(autoincrement())
+  organizationId Int @default(dbgenerated("(NULLIF(current_setting('app.org_id'::text, true), ''::text))::integer")) // espace client (RLS)
   reservationId  Int         @unique
   reservation    Reservation @relation(fields: [reservationId], references: [id], onDelete: Cascade)
   userId         Int?
@@ -368,12 +413,15 @@ model ExitSubmission {
   closedBy          User?     @relation("ExitClosedBy", fields: [closedById], references: [id], onDelete: SetNull)
   closingNote       String?
   ownerSignatureKey String?
+
+  @@index([organizationId])
 }
 
 // Photo d'un état des lieux, d'entrée (client) ou de sortie (ménage).
 // itemId vide = photo générale. key = clé renvoyée par lib/storage.ts.
 model InspectionPhoto {
   id            Int            @id @default(autoincrement())
+  organizationId Int @default(dbgenerated("(NULLIF(current_setting('app.org_id'::text, true), ''::text))::integer")) // espace client (RLS)
   reservationId Int
   reservation   Reservation    @relation(fields: [reservationId], references: [id], onDelete: Cascade)
   phase         String // "entree" | "sortie"
@@ -387,12 +435,15 @@ model InspectionPhoto {
   createdAt     DateTime       @default(now())
 
   @@index([reservationId, phase])
+
+  @@index([organizationId])
 }
 
 // Anomalie : objet manquant ou abîmé (créée automatiquement depuis l'état des lieux),
 // ou autre problème signalé librement (itemId vide). Alerte pour le propriétaire tant qu'elle est ouverte.
 model Anomaly {
   id            Int               @id @default(autoincrement())
+  organizationId Int @default(dbgenerated("(NULLIF(current_setting('app.org_id'::text, true), ''::text))::integer")) // espace client (RLS)
   reservationId Int
   reservation   Reservation       @relation(fields: [reservationId], references: [id], onDelete: Cascade)
   propertyId    Int
@@ -415,11 +466,14 @@ model Anomaly {
   @@index([status, createdAt])
   @@index([propertyId, createdAt])
   @@index([reservationId, phase])
+
+  @@index([organizationId])
 }
 
 // Trace des e-mails envoyés aux clients (réussis ou en erreur).
 model EmailLog {
   id            Int         @id @default(autoincrement())
+  organizationId Int @default(dbgenerated("(NULLIF(current_setting('app.org_id'::text, true), ''::text))::integer")) // espace client (RLS)
   reservationId Int
   reservation   Reservation @relation(fields: [reservationId], references: [id], onDelete: Cascade)
   kind          String      @default("bienvenue")
@@ -433,12 +487,15 @@ model EmailLog {
   createdAt     DateTime    @default(now())
 
   @@index([reservationId])
+
+  @@index([organizationId])
 }
 
 // Intervention de ménage : créée automatiquement pour chaque départ (lib/cleaning.ts), une par réservation.
 // Personne assignée vide = toute l'équipe ménage la voit.
 model CleaningTask {
   id            Int         @id @default(autoincrement())
+  organizationId Int @default(dbgenerated("(NULLIF(current_setting('app.org_id'::text, true), ''::text))::integer")) // espace client (RLS)
   reservationId Int         @unique
   reservation   Reservation @relation(fields: [reservationId], references: [id], onDelete: Cascade)
   propertyId    Int
@@ -457,12 +514,15 @@ model CleaningTask {
   @@index([date])
   @@index([assigneeId, date])
   @@index([propertyId, date])
+
+  @@index([organizationId])
 }
 
 // Passage d'une société externe (pisciniste, électricien, plombier, jardinier…), planifié par le propriétaire.
 // Les passages réguliers sont créés d'un coup, avec le même seriesId.
 model ExternalVisit {
   id         Int      @id @default(autoincrement())
+  organizationId Int @default(dbgenerated("(NULLIF(current_setting('app.org_id'::text, true), ''::text))::integer")) // espace client (RLS)
   propertyId Int
   property   Property @relation(fields: [propertyId], references: [id], onDelete: Cascade)
   date       DateTime // jour du passage, minuit UTC
@@ -479,4 +539,29 @@ model ExternalVisit {
   @@index([propertyId, date])
   @@index([date])
   @@index([seriesId])
+
+  @@index([organizationId])
+}
+
+// Espace client (SaaS Casaraku) : chaque donnée d'un espace porte organizationId.
+// Le staging n'en a qu'un (id 1). Voir prisma/sql/2026-12-18-espaces-clients.sql.
+model Organization {
+  id          Int          @id @default(autoincrement())
+  name        String
+  createdAt   DateTime     @default(now())
+  memberships Membership[]
+}
+
+// Accès d'un compte à un espace.
+model Membership {
+  id             Int          @id @default(autoincrement())
+  organizationId Int
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  userId         Int
+  user           User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  role           String       @default("proprietaire")
+  createdAt      DateTime     @default(now())
+
+  @@unique([organizationId, userId])
+  @@index([userId])
 }

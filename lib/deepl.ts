@@ -9,7 +9,7 @@ import { open } from "@/lib/secret-box";
 export type DeeplKeyInfo = { source: "app" | "env" | null; hint: string | null; unreadable: boolean };
 
 async function storedKey() {
-  const row = await prisma.appSettings.findUnique({ where: { id: 1 }, select: { deeplKey: true } });
+  const row = await prisma.appSettings.findFirst({ select: { deeplKey: true } });
   return { sealed: row?.deeplKey ?? null, plain: open(row?.deeplKey) };
 }
 

@@ -1,5 +1,6 @@
 import "server-only";
 import { prisma } from "@/lib/db";
+import { memberOfCurrentOrg } from "@/lib/members";
 import { addDays, todayUTC } from "@/lib/dates";
 
 // Planning du ménage : une intervention par départ (réservation non annulée), le jour du départ.
@@ -132,7 +133,7 @@ export async function loadPlanning(opts: {
 /** Comptes à qui on peut confier une intervention : l'équipe ménage d'abord, puis les propriétaires. */
 export async function assignableUsers() {
   const users = await prisma.user.findMany({
-    where: { active: true },
+    where: { active: true, ...(await memberOfCurrentOrg()) },
     select: { id: true, name: true, email: true, role: true },
     orderBy: { createdAt: "asc" },
   });

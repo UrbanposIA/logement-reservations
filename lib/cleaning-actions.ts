@@ -3,6 +3,7 @@
 import { after } from "next/server";
 import { revalidatePath } from "next/cache";
 import { prisma } from "@/lib/db";
+import { memberOfCurrentOrg } from "@/lib/members";
 import { requireOwner } from "@/lib/auth";
 import { hasPermission } from "@/lib/settings";
 import { sendToUsers } from "@/lib/push";
@@ -39,7 +40,7 @@ function alertAssignee(userId: number, taskId: number) {
 export async function assignCleaningTask(taskId: number, fd: FormData) {
   await requireOwner();
   const raw = Number(fd.get("assigneeId"));
-  const assigneeId = raw && (await prisma.user.findFirst({ where: { id: raw, active: true } })) ? raw : null;
+  const assigneeId = raw && (await prisma.user.findFirst({ where: { id: raw, active: true, ...(await memberOfCurrentOrg()) } })) ? raw : null;
   const before = await prisma.cleaningTask.findUnique({ where: { id: taskId }, select: { assigneeId: true } });
   if (!before) return;
   await prisma.cleaningTask.update({ where: { id: taskId }, data: { assigneeId } });
@@ -77,7 +78,7 @@ export async function setCleaningDone(taskId: number, done: boolean) {
 export async function setDefaultCleaner(propertyId: number, fd: FormData) {
   await requireOwner();
   const raw = Number(fd.get("cleanerId"));
-  const cleanerId = raw && (await prisma.user.findFirst({ where: { id: raw, active: true } })) ? raw : null;
+  const cleanerId = raw && (await prisma.user.findFirst({ where: { id: raw, active: true, ...(await memberOfCurrentOrg()) } })) ? raw : null;
   await prisma.property.update({ where: { id: propertyId }, data: { cleanerId } });
   if (cleanerId) {
     const pending = await prisma.cleaningTask.findMany({

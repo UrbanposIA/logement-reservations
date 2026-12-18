@@ -3,19 +3,28 @@ import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { cache } from "react";
 import bcrypt from "bcryptjs";
-import { prisma } from "@/lib/db";
+import { basePrisma } from "@/lib/db";
+import { currentOrgId, forgetSession, SESSION_COOKIE } from "@/lib/tenant";
 import { newToken } from "@/lib/token";
 
-const COOKIE = "sid";
+const COOKIE = SESSION_COOKIE;
 const SESSION_DAYS = 30;
 
 export type Role = "proprietaire" | "menage";
-export type SessionUser = { id: number; email: string; name: string; role: Role };
+export type SessionUser = { id: number; email: string; name: string; role: Role; orgId: number };
+
+/** Premier espace du compte (null si le compte n'appartient à aucun espace). */
+export async function firstOrgOf(userId: number): Promise<number | null> {
+  const m = await basePrisma.membership.findFirst({ where: { userId }, orderBy: { organizationId: "asc" } });
+  return m?.organizationId ?? null;
+}
 
 export async function createSession(userId: number) {
+  const organizationId = await firstOrgOf(userId);
+  if (organizationId === null) throw new Error("Ce compte n'appartient à aucun espace");
   const id = newToken();
   const expiresAt = new Date(Date.now() + SESSION_DAYS * 24 * 3600 * 1000);
-  await prisma.session.create({ data: { id, userId, expiresAt } });
+  await basePrisma.session.create({ data: { id, userId, organizationId, expiresAt } });
   (await cookies()).set(COOKIE, id, {
     httpOnly: true,
     secure: process.env.NODE_ENV === "production",
@@ -28,18 +37,31 @@ export async function createSession(userId: number) {
 export async function destroySession() {
   const store = await cookies();
   const id = store.get(COOKIE)?.value;
-  if (id) await prisma.session.deleteMany({ where: { id } });
+  if (id) {
+    await basePrisma.session.deleteMany({ where: { id } });
+    forgetSession(id);
+  }
   store.delete(COOKIE);
 }
 
-/** Utilisateur connecté (propriétaire ou ménage), ou null. */
+/**
+ * Utilisateur connecté (propriétaire ou ménage), ou null.
+ * Il n'est connecté que dans un espace dont il est membre : sur le lien client d'un autre espace,
+ * il est vu comme un simple visiteur.
+ */
 export const getUser = cache(async (): Promise<SessionUser | null> => {
   const id = (await cookies()).get(COOKIE)?.value;
   if (!id) return null;
-  const session = await prisma.session.findUnique({ where: { id }, include: { user: true } });
+  const session = await basePrisma.session.findUnique({ where: { id }, include: { user: true } });
   if (!session || session.expiresAt < new Date() || !session.user.active) return null;
+  const orgId = await currentOrgId();
+  if (orgId === null) return null;
+  const member = await basePrisma.membership.findUnique({
+    where: { organizationId_userId: { organizationId: orgId, userId: session.userId } },
+  });
+  if (!member) return null;
   const u = session.user;
-  return { id: u.id, email: u.email, name: u.name, role: u.role === "menage" ? "menage" : "proprietaire" };
+  return { id: u.id, email: u.email, name: u.name, role: u.role === "menage" ? "menage" : "proprietaire", orgId };
 });
 
 /** Page d'accueil selon le rôle. */
@@ -89,9 +111,11 @@ export function clearFailures(key: string) {
 const DUMMY_HASH = bcrypt.hashSync("dummy-password-for-timing", 10);
 
 export async function verifyCredentials(email: string, password: string) {
-  const user = await prisma.user.findUnique({ where: { email: email.trim().toLowerCase() } });
+  // Client brut : la connexion se fait avant de connaître l'espace.
+  const user = await basePrisma.user.findUnique({ where: { email: email.trim().toLowerCase() } });
   const ok = await bcrypt.compare(password, user?.passwordHash ?? DUMMY_HASH);
-  return ok && user && user.active ? user : null;
+  if (!ok || !user || !user.active) return null;
+  return (await firstOrgOf(user.id)) === null ? null : user;
 }
 
 export function hashPassword(password: string) {

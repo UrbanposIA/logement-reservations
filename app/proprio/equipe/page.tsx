@@ -1,4 +1,5 @@
 import { prisma } from "@/lib/db";
+import { memberOfCurrentOrg } from "@/lib/members";
 import { requireOwner } from "@/lib/auth";
 import { setUserActive } from "../actions";
 import { AccountForm, ResetPasswordForm } from "./forms";
@@ -9,7 +10,7 @@ type Account = { id: number; name: string; email: string; active: boolean };
 
 export default async function TeamPage() {
   const me = await requireOwner();
-  const users = await prisma.user.findMany({ orderBy: { createdAt: "asc" } });
+  const users = await prisma.user.findMany({ where: await memberOfCurrentOrg(), orderBy: { createdAt: "asc" } });
   const owners = users.filter((u) => u.role !== "menage");
   const cleaners = users.filter((u) => u.role === "menage");
 
