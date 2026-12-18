@@ -17,7 +17,11 @@ import { currentOrgId, setBaseClient } from "@/lib/tenant";
 const globalForPrisma = globalThis as unknown as { basePrisma?: PrismaClient };
 
 /** Client brut : réservé à lib/tenant.ts et aux tâches qui listent les espaces. */
-export const basePrisma = globalForPrisma.basePrisma ?? new PrismaClient();
+// APP_DATABASE_URL : connexion avec le rôle casaraku_app (soumis à RLS). Sans elle, DATABASE_URL.
+// Retirer la variable sur Vercel suffit à revenir en arrière.
+const url = process.env.APP_DATABASE_URL || process.env.DATABASE_URL;
+export const basePrisma =
+  globalForPrisma.basePrisma ?? new PrismaClient(url ? { datasources: { db: { url } } } : undefined);
 if (process.env.NODE_ENV !== "production") globalForPrisma.basePrisma = basePrisma;
 setBaseClient(basePrisma);
 
